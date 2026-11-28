@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using SacredModManager.Core.App;
 using SacredModManager.Core.Index;
 using SacredModManager.Core.Mods;
+using SacredModManager.Features.BugReport;
 using SacredModManager.Features.Dialogs;
 using SacredModManager.Features.Gallery;
 using SacredModManager.Features.ModList;
@@ -51,6 +52,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
         Browse = new ModsPageViewModel(this, ModsPageKind.Browse);
         Sources = new SourcesPageViewModel(this);
         SettingsPage = new SettingsPageViewModel(this);
+        BugReport = new BugReportViewModel(this);
+        Dialog.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DialogViewModel.IsOpen)) { NotifyOverlayChanged(); } };
         _poll.Tick += (_, _) => PollGame();
         _updatePoll.Tick += (_, _) => _ = CheckForAppUpdateAsync();
     }
@@ -63,6 +66,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
     public SourcesPageViewModel Sources { get; }
     public SettingsPageViewModel SettingsPage { get; }
     public DialogViewModel Dialog { get; } = new();
+    public BugReportViewModel BugReport { get; }
+
+    /// <summary>The page behind a dialog or the bug report window cannot be used while one is open.</summary>
+    public bool MainEnabled => !Dialog.IsOpen && !BugReport.IsOpen;
+
+    public void NotifyOverlayChanged() => OnPropertyChanged(nameof(MainEnabled));
+
+    /// <summary>What the bug report is made from: the mods as last scanned and the order Gear loads them in.</summary>
+    public IReadOnlyList<InstalledMod> InstalledSnapshot => _installed;
+
+    public IReadOnlyList<string> LoadOrderSnapshot => _loadOrder;
+
+    [RelayCommand]
+    private void OpenBugReport() => BugReport.Open();
     public GalleryViewModel Gallery { get; } = new();
     public ObservableCollection<ModItemViewModel> AllItems { get; } = [];
     public IndexCatalog? Catalog => _catalog;
@@ -72,6 +89,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
     public Func<string, string?, Task<string?>>? PickFolder { get; set; }
 
     public Func<Task<string?>>? PickArchive { get; set; }
+
+    /// <summary>Set by the window: a save dialog (title, suggested file name); null when cancelled.</summary>
+    public Func<string, string, Task<string?>>? PickSaveFile { get; set; }
 
     /// <summary>The window title.</summary>
     public string WindowTitle => HasGame ? "Gear Mod Manager  -  " + GameFolderName : "Gear Mod Manager";

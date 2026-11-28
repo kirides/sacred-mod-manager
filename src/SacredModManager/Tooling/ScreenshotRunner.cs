@@ -150,6 +150,20 @@ internal static class ScreenshotRunner
             Save(window, Path.Combine(directory, "05-dialog-light.png"));
             vm.Dialog.Answer(false);
         }
+
+        // the bug report window, filled in and previewed
+        vm.BugReport.Open();
+        if (vm.BugReport.Executables.Count > 0)
+        {
+            vm.BugReport.SelectedExecutable = vm.BugReport.Executables[0];
+            vm.BugReport.ModeIndex = 0;
+            vm.BugReport.Description = "The game crashes when I open the map in a big town.";
+            await vm.BugReport.PreviewCommand.ExecuteAsync(null);
+        }
+
+        await Task.Delay(500);
+        Save(window, Path.Combine(directory, "12-bug-report-light.png"));
+        vm.BugReport.CloseCommand.Execute(null);
     }
 
     private static void Save(Window window, string path)

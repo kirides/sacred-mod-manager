@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
         {
             vm.PickFolder = PickFolderAsync;
             vm.PickArchive = PickArchiveAsync;
+            vm.PickSaveFile = PickSaveFileAsync;
             vm.SetClipboard = async text =>
             {
                 if (Clipboard is { } clipboard)
@@ -105,6 +106,11 @@ public sealed partial class MainWindow : Window
             vm.Dialog.Answer(false);
             e.Handled = true;
         }
+        else if (e.Key == Key.Escape && vm.BugReport.IsOpen)
+        {
+            vm.BugReport.CloseCommand.Execute(null);
+            e.Handled = true;
+        }
         else if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control && !vm.Dialog.IsOpen)
         {
             ModsPageView? page = vm.ShowBrowse ? this.FindControl<ModsPageView>("BrowsePage") : vm.ShowInstalled ? this.FindControl<ModsPageView>("InstalledPage") : null;
@@ -154,6 +160,18 @@ public sealed partial class MainWindow : Window
             SuggestedStartLocation = startFolder,
         });
         return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+    }
+
+    private async Task<string?> PickSaveFileAsync(string title, string suggestedName)
+    {
+        IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = "md",
+            FileTypeChoices = [new FilePickerFileType("Markdown") { Patterns = ["*.md"] }],
+        });
+        return file?.TryGetLocalPath();
     }
 
     private async Task<string?> PickArchiveAsync()

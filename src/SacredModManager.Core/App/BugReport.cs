@@ -1,0 +1,411 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using SacredModManager.Core.Mods;
+
+namespace SacredModManager.Core.App;
+
+/// <summary>How the player was playing when the problem happened.</summary>
+public enum PlayMode
+{
+    Singleplayer,
+    Lan,
+    OpenNet,
+    ClosedNet,
+}
+
+public static class PlayModes
+{
+    public static IReadOnlyList<PlayMode> All { get; } = [PlayMode.Singleplayer, PlayMode.Lan, PlayMode.OpenNet, PlayMode.ClosedNet];
+
+    public static string Describe(PlayMode mode) => mode switch
+    {
+        PlayMode.Singleplayer => "Singleplayer",
+        PlayMode.Lan => "LAN",
+        PlayMode.OpenNet => "Open net",
+        _ => "Closed net",
+    };
+}
+
+/// <summary>Everything a bug report is made from.</summary>
+public sealed class BugReportInput
+{
+    public required string GameFolder { get; init; }
+
+    /// <summary>File name of the program the player starts Sacred with (in the game folder).</summary>
+    public required string Executable { get; init; }
+
+    public required PlayMode Mode { get; init; }
+
+    /// <summary>The player's own words; empty gives the headings to fill in.</summary>
+    public string Description { get; init; } = string.Empty;
+
+    public required string ManagerVersion { get; init; }
+    public required IReadOnlyList<InstalledMod> Items { get; init; }
+
+    /// <summary>Ids of the mods in the order Gear loads them (can be empty).</summary>
+    public IReadOnlyList<string> LoadOrder { get; init; } = [];
+
+    public DateTime NowUtc { get; init; } = DateTime.UtcNow;
+}
+
+/// <summary>Builds the markdown bug report (for GitHub or Discord) from the game folder and the installed mods.</summary>
+public static partial class BugReport
+{
+    private const int MaxListed = 20;
+
+    /// <summary>Programs of the game folder the player can pick (the manager itself and uninstallers are not listed), Sacred.exe first.</summary>
+    public static List<string> ListExecutables(string gameFolder)
+    {
+        var list = new List<string>();
+        if (!Directory.Exists(gameFolder))
+        {
+            return list;
+        }
+
+        string? own = AppExecutable.Path() is { } p ? Path.GetFileName(p) : null;
+        foreach (string file in Directory.EnumerateFiles(gameFolder, "*.exe", SearchOption.TopDirectoryOnly))
+        {
+            string name = Path.GetFileName(file);
+            if (UninstallerName().IsMatch(name) || own is not null && string.Equals(name, own, PathRules.Comparison) || name.StartsWith("Gear Mod Manager", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            list.Add(name);
+        }
+
+        list.Sort((a, b) =>
+        {
+            bool sa = string.Equals(a, "Sacred.exe", StringComparison.OrdinalIgnoreCase), sb = string.Equals(b, "Sacred.exe", StringComparison.OrdinalIgnoreCase);
+            return sa != sb ? (sa ? -1 : 1) : string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+        });
+        return list;
+    }
+
+    [GeneratedRegex(@"^unins\d*\.exe$", RegexOptions.IgnoreCase)]
+    private static partial Regex UninstallerName();
+
+    public static string Build(BugReportInput input)
+    {
+        var sb = new StringBuilder();
+        sb.Append("# Sacred bug report\n\n");
+        sb.Append("_Made by Gear Mod Manager ").Append(input.ManagerVersion).Append(" on ").Append(input.NowUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(" UTC. "
+            + "Personal data (CD keys, names, addresses) is left out._\n\n");
+
+        sb.Append("## What went wrong\n\n");
+        if (string.IsNullOrWhiteSpace(input.Description))
+        {
+            sb.Append("**What happened:**\n\n**What I expected:**\n\n**How to make it happen again:**\n\n");
+        }
+        else
+        {
+            sb.Append(input.Description.Trim().Replace("\r\n", "\n", StringComparison.Ordinal)).Append("\n\n");
+        }
+
+        AppendGame(sb, input);
+        AppendMods(sb, input);
+        AppendSettings(sb, input.GameFolder);
+        AppendSystem(sb);
+        return sb.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+    }
+
+    private static void AppendGame(StringBuilder sb, BugReportInput input)
+    {
+        string exe = Path.Combine(input.GameFolder, input.Executable);
+        sb.Append("## Game\n\n| | |\n|---|---|\n");
+        sb.Append("| Play mode | ").Append(PlayModes.Describe(input.Mode)).Append(" |\n");
+        sb.Append("| Program | ").Append(Cell(input.Executable)).Append(" |\n");
+        if (File.Exists(exe))
+        {
+            sb.Append("| SHA-256 | `").Append(HashFile(exe)).Append("` |\n");
+            sb.Append("| Size | ").Append(new FileInfo(exe).Length.ToString("N0", CultureInfo.InvariantCulture)).Append(" bytes |\n");
+            string? fileVersion = FileVersion(exe);
+            if (fileVersion is not null)
+            {
+                sb.Append("| File version | ").Append(Cell(fileVersion)).Append(" |\n");
+            }
+        }
+        else
+        {
+            sb.Append("| SHA-256 | (the file is not there) |\n");
+        }
+
+        sb.Append("| Sacred-Bild | ").Append(Cell(VersionOf(input, "sacred-bild", "SacredBild_version.txt"))).Append(" |\n");
+        sb.Append("| Sacred Gear | ").Append(Cell(VersionOf(input, "sacred-gear", "SacredGear_version.txt"))).Append(" |\n\n");
+    }
+
+    /// <summary>The version a plugin's own version file tells, else the one the manager installed, else "not installed".</summary>
+    private static string VersionOf(BugReportInput input, string pluginId, string versionFile)
+    {
+        string? fromFile = null;
+        try
+        {
+            string path = Path.Combine(input.GameFolder, versionFile);
+            if (File.Exists(path))
+            {
+                fromFile = File.ReadLines(path).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        InstalledMod? plugin = input.Items.FirstOrDefault(i => i.Kind == ItemKind.Plugin && string.Equals(i.Id, pluginId, StringComparison.OrdinalIgnoreCase));
+        string managed = plugin?.Version ?? string.Empty;
+        if (!string.IsNullOrEmpty(fromFile))
+        {
+            return managed.Length > 0 && managed != fromFile ? fromFile + " (manager installed " + managed + ")" : fromFile;
+        }
+
+        return managed.Length > 0 ? managed : "not found";
+    }
+
+    private static void AppendMods(StringBuilder sb, BugReportInput input)
+    {
+        var shown = input.Items.Where(i => i.Kind != ItemKind.Tool).ToList();
+        var enabled = shown.Where(i => i.Enabled).ToList();
+        int Order(InstalledMod m)
+        {
+            int at = m.Kind == ItemKind.Mod ? input.LoadOrder.ToList().IndexOf(m.Id) : -1;
+            return m.Kind == ItemKind.Plugin ? -1 : at < 0 ? int.MaxValue : at;
+        }
+
+        enabled = [.. enabled.OrderBy(Order).ThenBy(m => m.Id, StringComparer.OrdinalIgnoreCase)];
+
+        sb.Append("## Enabled mods and plugins (").Append(enabled.Count.ToString(CultureInfo.InvariantCulture)).Append(")\n\n");
+        var touched = new List<(InstalledMod Item, Touch Touch)>();
+        if (enabled.Count == 0)
+        {
+            sb.Append("_None._\n\n");
+        }
+        else
+        {
+            sb.Append("| Load | Type | Name | Id | Version | Files |\n|---|---|---|---|---|---|\n");
+            foreach (InstalledMod m in enabled)
+            {
+                Touch t = Inspect(m);
+                if (t.IsTouched)
+                {
+                    touched.Add((m, t));
+                }
+
+                int at = m.Kind == ItemKind.Mod ? input.LoadOrder.ToList().IndexOf(m.Id) : -1;
+                sb.Append("| ").Append(at >= 0 ? (at + 1).ToString(CultureInfo.InvariantCulture) : "-")
+                    .Append(" | ").Append(m.Kind == ItemKind.Plugin ? "plugin" : "mod")
+                    .Append(" | ").Append(Cell(m.DisplayName))
+                    .Append(" | ").Append(Cell(m.Id))
+                    .Append(" | ").Append(Cell(m.Version.Length > 0 ? m.Version : "?"))
+                    .Append(" | ").Append(Cell(t.Summary)).Append(" |\n");
+            }
+
+            sb.Append('\n');
+        }
+
+        if (touched.Count > 0)
+        {
+            sb.Append("<details><summary>Touched files (").Append(touched.Count.ToString(CultureInfo.InvariantCulture)).Append(touched.Count == 1 ? " item" : " items").Append(")</summary>\n\n");
+            sb.Append("Touched means: changed after the manager installed it, deleted, or (mods) extra scripts added. Names are relative to the mod folder (plugins: the game folder).\n\n");
+            foreach ((InstalledMod item, Touch t) in touched)
+            {
+                sb.Append("**").Append(Cell(item.DisplayName)).Append("**\n\n");
+                AppendNames(sb, "changed", t.Changed);
+                AppendNames(sb, "missing", t.Missing);
+                AppendNames(sb, "added", t.Added);
+            }
+
+            sb.Append("</details>\n\n");
+        }
+
+        var plugins = shown.Where(i => i.Kind == ItemKind.Plugin && i.Tracked is not null).ToList();
+        if (plugins.Count > 0)
+        {
+            sb.Append("<details><summary>Plugin files (SHA-256 on disk now)</summary>\n\n```\n");
+            foreach (InstalledMod p in plugins)
+            {
+                foreach (string rel in p.Tracked!.Files.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+                {
+                    string path = Path.Combine(p.Directory, rel.Replace('/', Path.DirectorySeparatorChar));
+                    sb.Append(File.Exists(path) ? HashFile(path) : "(missing)".PadRight(64)).Append("  ").Append(rel).Append('\n');
+                }
+            }
+
+            sb.Append("```\n</details>\n\n");
+        }
+
+        var off = shown.Where(i => !i.Enabled).ToList();
+        if (off.Count > 0)
+        {
+            sb.Append("<details><summary>Installed but switched off (").Append(off.Count.ToString(CultureInfo.InvariantCulture)).Append(")</summary>\n\n");
+            foreach (InstalledMod m in off.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                sb.Append("- ").Append(Cell(m.DisplayName)).Append(" `").Append(m.Version.Length > 0 ? m.Version : "?").Append("`\n");
+            }
+
+            sb.Append("\n</details>\n\n");
+        }
+    }
+
+    private static void AppendNames(StringBuilder sb, string what, List<string> names)
+    {
+        if (names.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("- ").Append(what).Append(": ").Append(string.Join(", ", names.Take(MaxListed).Select(n => "`" + n + "`")));
+        if (names.Count > MaxListed)
+        {
+            sb.Append(", and ").Append((names.Count - MaxListed).ToString(CultureInfo.InvariantCulture)).Append(" more");
+        }
+
+        sb.Append('\n');
+    }
+
+    private static void AppendSettings(StringBuilder sb, string gameFolder)
+    {
+        // the game's own file is Settings.cfg; sacred.cfg is how it is often called
+        foreach (string name in new[] { "Settings.cfg", "sacred.cfg", "SacredBild.ini" })
+        {
+            string path = Path.Combine(gameFolder, name);
+            if (!File.Exists(path) || name == "sacred.cfg" && File.Exists(Path.Combine(gameFolder, "Settings.cfg")))
+            {
+                continue;
+            }
+
+            FilteredSettings f;
+            try
+            {
+                f = SettingsPrivacy.Filter(File.ReadAllText(path));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            sb.Append("<details><summary>").Append(name).Append(" (").Append(f.Lines.Count(l => !l.StartsWith('[')).ToString(CultureInfo.InvariantCulture)).Append(" settings)</summary>\n\n```ini\n");
+            foreach (string l in f.Lines)
+            {
+                sb.Append(l).Append('\n');
+            }
+
+            sb.Append("```\n");
+            if (f.Omitted.Count > 0)
+            {
+                sb.Append("\nLeft out as personal data (").Append(f.Omitted.Count.ToString(CultureInfo.InvariantCulture)).Append("): ").Append(string.Join(", ", f.Omitted.Distinct())).Append('\n');
+            }
+
+            sb.Append("</details>\n\n");
+        }
+    }
+
+    private static void AppendSystem(StringBuilder sb)
+    {
+        sb.Append("## System\n\n| | |\n|---|---|\n");
+        sb.Append("| OS | ").Append(Cell(RuntimeInformation.OSDescription)).Append(" |\n");
+        sb.Append("| Architecture | ").Append(RuntimeInformation.OSArchitecture).Append(" |\n");
+    }
+
+    // ---- touched ------------------------------------------------------------------------------------------------
+
+    private sealed class Touch
+    {
+        public List<string> Changed { get; } = [];
+        public List<string> Missing { get; } = [];
+        public List<string> Added { get; } = [];
+        public string Summary { get; set; } = string.Empty;
+        public bool IsTouched => Changed.Count + Missing.Count + Added.Count > 0;
+    }
+
+    /// <summary>Compares the files on disk with what the manager wrote (hash). A mod put there by hand has no record, so it cannot be compared.</summary>
+    private static Touch Inspect(InstalledMod m)
+    {
+        var t = new Touch();
+        if (m.Tracked is null)
+        {
+            t.Summary = "not installed by the manager (cannot compare)";
+            return t;
+        }
+
+        foreach ((string rel, string hash) in m.Tracked.Files)
+        {
+            string path = Path.Combine(m.Directory, rel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path))
+            {
+                t.Missing.Add(rel);
+            }
+            else if (!string.Equals(HashFile(path), hash, StringComparison.OrdinalIgnoreCase))
+            {
+                t.Changed.Add(rel);
+            }
+        }
+
+        if (m.Kind == ItemKind.Mod && Directory.Exists(m.Directory))
+        {
+            // scripts the manager did not write; data the mod saved itself (not scripts) is normal
+            foreach (string file in Directory.EnumerateFiles(m.Directory, "*.lua", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(m.Directory, file).Replace('\\', '/');
+                if (!m.Tracked.Files.Keys.Contains(rel, StringComparer.OrdinalIgnoreCase) && !string.Equals(rel, "config.lua", StringComparison.OrdinalIgnoreCase))
+                {
+                    t.Added.Add(rel);
+                }
+            }
+        }
+
+        t.Changed.Sort(StringComparer.OrdinalIgnoreCase);
+        t.Missing.Sort(StringComparer.OrdinalIgnoreCase);
+        t.Added.Sort(StringComparer.OrdinalIgnoreCase);
+        var parts = new List<string>();
+        if (t.Changed.Count > 0)
+        {
+            parts.Add(t.Changed.Count + " changed");
+        }
+
+        if (t.Missing.Count > 0)
+        {
+            parts.Add(t.Missing.Count + " missing");
+        }
+
+        if (t.Added.Count > 0)
+        {
+            parts.Add(t.Added.Count + " added");
+        }
+
+        t.Summary = parts.Count == 0 ? "untouched" : "TOUCHED: " + string.Join(", ", parts);
+        return t;
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------------
+
+    private static string HashFile(string path)
+    {
+        try
+        {
+            using FileStream s = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(s));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "(cannot be read)";
+        }
+    }
+
+    private static string? FileVersion(string path)
+    {
+        try
+        {
+            string? v = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion;
+            return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Text for a table cell: no pipes, no line breaks.</summary>
+    private static string Cell(string text) => text.Replace("|", "\\|", StringComparison.Ordinal).Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
+}
