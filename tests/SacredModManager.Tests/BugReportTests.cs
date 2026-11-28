@@ -114,4 +114,40 @@ public class BugReportTests
         Assert.DoesNotContain("10.9.19.20", md);
         Assert.DoesNotContain(game, md);
     }
+
+    [Fact]
+    public void ReportHasSystemInformationAndRedactedLogs()
+    {
+        using var dir = new TempDir();
+        string game = dir.Combine("game");
+        Directory.CreateDirectory(game);
+        File.WriteAllBytes(Path.Combine(game, "Sacred.exe"), [1]);
+        string secretUser = Environment.UserName;
+        File.WriteAllText(Path.Combine(game, "SacredBild.log"), string.Join("\n", ["11:31:51.902 [1] start " + game + @"\mods ok", "11:31:52.000 [1] relay 192.168.1.20 and host.example.com and me@example.org key AMVW2Y3MF2OTBTSS9TLC", @"11:31:53.000 [1] Class::Add fine C:\Users\someone\x"]));
+        File.WriteAllText(Path.Combine(game, "SacredGear.log"), "gear line\n");
+        var machine = new MachineInfo("Test CPU 9000", 16, 32L << 30, 20L << 30, [new GpuInfo("Test GPU", "1.2.3 (2026-01-01)", 8L << 30, 7L << 30)]);
+        string md = BugReport.Build(new BugReportInput { GameFolder = game, Executable = "Sacred.exe", Mode = PlayMode.Singleplayer, ManagerVersion = "t", Items = [], Machine = machine });
+        Assert.Contains("| CPU | Test CPU 9000, 16 threads |", md);
+        Assert.Contains("| Memory | 32.0 GB total, 20.0 GB available |", md);
+        Assert.Contains("| GPU | Test GPU |", md);
+        Assert.Contains("| GPU driver | 1.2.3 (2026-01-01) |", md);
+        Assert.Contains("| GPU VRAM | 8.0 GB dedicated, 7.0 GB available to applications now |", md);
+        Assert.Contains("SacredBild.log (3 lines)", md);
+        Assert.Contains("start <game>", md);
+        Assert.Contains("relay <ip> and <host> and <url> key <key>", md);
+        Assert.Contains(@"Class::Add fine C:\Users\<user>\x", md);
+        Assert.Contains("gear line", md);
+        Assert.DoesNotContain(game, md);
+        Assert.DoesNotContain("192.168.1.20", md);
+        Assert.DoesNotContain("someone", md);
+    }
+
+    [Fact]
+    public void SystemInfoReadsWithoutThrowing()
+    {
+        MachineInfo m = SystemInfo.Read();
+        Assert.False(string.IsNullOrWhiteSpace(m.Cpu));
+        Assert.True(m.Threads > 0);
+        Assert.True(m.TotalMemoryBytes > 0);
+    }
 }

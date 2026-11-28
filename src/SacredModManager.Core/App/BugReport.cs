@@ -49,6 +49,9 @@ public sealed class BugReportInput
     public IReadOnlyList<string> LoadOrder { get; init; } = [];
 
     public DateTime NowUtc { get; init; } = DateTime.UtcNow;
+
+    /// <summary>The machine (processor, memory, graphics); null reads it from the system.</summary>
+    public MachineInfo? Machine { get; init; }
 }
 
 /// <summary>Builds the markdown bug report (for GitHub or Discord) from the game folder and the installed mods.</summary>
@@ -107,8 +110,9 @@ public static partial class BugReport
 
         AppendGame(sb, input);
         AppendMods(sb, input);
+        AppendSystem(sb, input.Machine ?? SystemInfo.Read());
         AppendSettings(sb, input.GameFolder);
-        AppendSystem(sb);
+        AppendLogs(sb, input.GameFolder);
         return sb.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
@@ -302,11 +306,85 @@ public static partial class BugReport
         }
     }
 
-    private static void AppendSystem(StringBuilder sb)
+    private static void AppendSystem(StringBuilder sb, MachineInfo m)
     {
         sb.Append("## System\n\n| | |\n|---|---|\n");
-        sb.Append("| OS | ").Append(Cell(RuntimeInformation.OSDescription)).Append(" |\n");
-        sb.Append("| Architecture | ").Append(RuntimeInformation.OSArchitecture).Append(" |\n");
+        sb.Append("| OS | ").Append(Cell(RuntimeInformation.OSDescription)).Append(" (").Append(RuntimeInformation.OSArchitecture).Append(") |\n");
+        sb.Append("| CPU | ").Append(Cell(m.Cpu)).Append(", ").Append(m.Threads.ToString(CultureInfo.InvariantCulture)).Append(" threads |\n");
+        sb.Append("| Memory | ").Append(Memory(m)).Append(" |\n");
+        if (m.Gpus.Count == 0)
+        {
+            sb.Append("| GPU | unknown |\n");
+        }
+
+        for (int i = 0; i < m.Gpus.Count; i++)
+        {
+            GpuInfo g = m.Gpus[i];
+            string label = m.Gpus.Count > 1 ? "GPU " + (i + 1).ToString(CultureInfo.InvariantCulture) : "GPU";
+            sb.Append("| ").Append(label).Append(" | ").Append(Cell(g.Name)).Append(" |\n");
+            sb.Append("| ").Append(label).Append(" driver | ").Append(Cell(g.Driver)).Append(" |\n");
+            sb.Append("| ").Append(label).Append(" VRAM | ").Append(g.DedicatedVramBytes > 0 ? Gb(g.DedicatedVramBytes) + " dedicated" : "unknown")
+                .Append(g.VramBudgetBytes is { } b ? ", " + Gb(b) + " available to applications now" : string.Empty).Append(" |\n");
+        }
+
+        sb.Append('\n');
+    }
+
+    private static string Memory(MachineInfo m)
+        => m.TotalMemoryBytes <= 0 ? "unknown" : Gb(m.TotalMemoryBytes) + " total" + (m.AvailableMemoryBytes is { } a ? ", " + Gb(a) + " available" : string.Empty);
+
+    private static string Gb(long bytes) => (bytes / 1073741824.0).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
+
+    private const int LogLines = 400;
+
+    /// <summary>The end of SacredBild.log and SacredGear.log (the newest run), with paths, names, addresses and keys replaced.</summary>
+    private static void AppendLogs(StringBuilder sb, string gameFolder)
+    {
+        var literals = new List<(string, string)> { (gameFolder.TrimEnd('\\', '/'), "<game>") };
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (profile.Length > 0)
+        {
+            literals.Add((profile.TrimEnd('\\', '/'), "<profile>"));
+        }
+
+        literals.Add((Environment.UserName, "<user>"));
+        literals.Add((Environment.MachineName, "<pc>"));
+        foreach (string name in new[] { "SacredBild.log", "SacredGear.log" })
+        {
+            string path = Path.Combine(gameFolder, name);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            string[] lines;
+            try
+            {
+                // the game may be running and writing the log
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                lines = reader.ReadToEnd().Split('\n');
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            List<string> kept = [.. lines.Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0)];
+            int skipped = Math.Max(0, kept.Count - LogLines);
+            sb.Append("<details><summary>").Append(name).Append(" (").Append((kept.Count - skipped).ToString(CultureInfo.InvariantCulture)).Append(" lines)</summary>\n\n````text\n");
+            if (skipped > 0)
+            {
+                sb.Append("... ").Append(skipped.ToString(CultureInfo.InvariantCulture)).Append(" earlier lines left out ...\n");
+            }
+
+            foreach (string line in kept.Skip(skipped))
+            {
+                sb.Append(SettingsPrivacy.RedactText(line, literals).Replace("````", "'''", StringComparison.Ordinal)).Append('\n');
+            }
+
+            sb.Append("````\n</details>\n\n");
+        }
     }
 
     // ---- touched ------------------------------------------------------------------------------------------------

@@ -35,7 +35,7 @@ public static partial class SettingsPrivacy
     [GeneratedRegex(@"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")]
     private static partial Regex Ipv4();
 
-    [GeneratedRegex(@"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])|::[0-9A-Fa-f]{1,4}")]
+    [GeneratedRegex(@"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])|(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){0,7}:(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})(?![\w:])")]
     private static partial Regex Ipv6();
 
     [GeneratedRegex(@"[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?:com|net|org|info|biz|io|de|eu|uk|us|ru|fr|nl|pl|cz|at|ch|it|es|se|no|dk|fi|tv|gg|me|xyz|online|cloud|local|lan|home)(?![A-Za-z0-9])", RegexOptions.IgnoreCase)]
@@ -171,4 +171,32 @@ public static partial class SettingsPrivacy
     }
 
     private static string Ellipsis(string s) => s.Length <= 24 ? "(a line without a name)" : "(a line without a name)";
+
+    /// <summary>
+    /// Makes a line of a log safe to publish: the <paramref name="literals"/> (paths, user and machine name) become the given replacements, and
+    /// addresses, host names, e-mail addresses, URLs and key-like strings become placeholders.
+    /// </summary>
+    public static string RedactText(string text, IReadOnlyList<(string Secret, string Replacement)> literals)
+    {
+        string t = text;
+        foreach ((string secret, string replacement) in literals.OrderByDescending(l => l.Secret.Length))
+        {
+            if (secret.Length >= 3)
+            {
+                t = t.Replace(secret, replacement, StringComparison.OrdinalIgnoreCase);
+                t = t.Replace(secret.Replace('\\', '/'), replacement, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        t = UrlOrMail().Replace(t, "<url>");
+        t = DashedKey().Replace(t, "<key>");
+        t = LongKey().Replace(t, "<key>");
+        t = Ipv4().Replace(t, "<ip>");
+        t = Ipv6().Replace(t, "<ip>");
+        t = HostName().Replace(t, "<host>");
+        return UserProfilePath().Replace(t, "$1<user>");
+    }
+
+    [GeneratedRegex(@"([A-Za-z]:[\\/]Users[\\/]|/home/|/Users/)[^\\/\s]+", RegexOptions.IgnoreCase)]
+    private static partial Regex UserProfilePath();
 }
