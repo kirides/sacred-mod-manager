@@ -214,6 +214,7 @@ public static partial class BugReport
                 AppendNames(sb, "changed", t.Changed);
                 AppendNames(sb, "missing", t.Missing);
                 AppendNames(sb, "added", t.Added);
+                sb.Append('\n');
             }
 
             sb.Append("</details>\n\n");
