@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:bug="clr-namespace:SacredModManager.Features.BugReport"
+             x:Class="SacredModManager.Features.BugReport.BugReportView"
+             x:DataType="bug:BugReportViewModel">
+    <Grid IsVisible="{Binding IsOpen}" Background="{DynamicResource AppScrimBrush}">
+      <Border Classes="overlay" Width="760" MaxHeight="760" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
+        <ScrollViewer>
+          <StackPanel Spacing="14">
+            <TextBlock Text="Report a bug" Classes="h1" FontSize="19" />
+            <TextBlock Classes="secondary" TextWrapping="Wrap"
+                       Text="Makes a markdown file for GitHub or Discord with your mods and their versions (and whether you changed their files), the program you start, its checksum, and your game settings. CD keys, names and network addresses are left out. Press Preview to read all of it." />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Program you start Sacred with" />
+                <ComboBox Name="ExeBox" ItemsSource="{Binding Executables}" SelectedItem="{Binding SelectedExecutable}" HorizontalAlignment="Stretch" PlaceholderText="Choose..." AutomationProperties.Name="Program you start Sacred with" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="How you play" />
+                <ComboBox ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" HorizontalAlignment="Stretch" PlaceholderText="Choose..." AutomationProperties.Name="How you play" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Spacing="4">
+              <TextBlock Text="What went wrong (optional, you can also write it later in the file)" />
+              <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="110" PlaceholderText="What happened, what you expected, how to make it happen again" AutomationProperties.Name="What went wrong" />
+            </StackPanel>
+            <TextBlock Text="{Binding Hint}" Classes="hint" TextWrapping="Wrap" IsVisible="{Binding !CanCreate}" />
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+            <Border Classes="card" Padding="12,8" IsVisible="{Binding HasPreview}" MaxHeight="300">
+              <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                <SelectableTextBlock Text="{Binding Preview}" FontFamily="Consolas,Menlo,monospace" FontSize="12" />
+              </ScrollViewer>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+              <Button Content="Close" Command="{Binding CloseCommand}" />
+              <Button Content="Preview" Command="{Binding PreviewCommand}" />
+              <Button Content="Copy text" Command="{Binding CopyCommand}" />
+              <Button Classes="primary" Content="Save as file..." Command="{Binding SaveCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+</UserControl>

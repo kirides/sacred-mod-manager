@@ -46,6 +46,12 @@ Comfort that matters when you have many mods:
 ![Sources, dark theme](images/03-sources-dark.png)
 
 
+## Bug report
+
+**Report a bug...** (bottom left, next to Start Sacred) makes a markdown file for GitHub or Discord. You choose the program you start Sacred with (every `.exe` of the game folder, for example `Sacred.exe`, `SacredReborn.exe`, `SacredClosedNet.exe`) and how you play (singleplayer, LAN, open net, closed net), and may describe the problem.
+The report holds: the program's name, SHA-256, size and file version; the Sacred-Bild and Sacred Gear versions; a table of the **enabled mods and plugins** with their versions and load order, marking every one that is **touched** (a file the manager wrote changed or is gone since the install, or a mod got extra scripts; mods put there by hand cannot be compared); the SHA-256 of the plugin files; the mods that are switched off; `Settings.cfg` and `SacredBild.ini`; the operating system.
+Personal data never goes in: from the settings, CD keys, passwords, logins, player/character/session names, IP addresses, host and lobby names, e-mail addresses and paths of your user folder are left out (by name hints and by what the value looks like; only the names of the left-out settings are listed). The game folder path is not written. **Preview** shows exactly what you would post; **Save as file...** writes the `.md`, **Copy text** puts it on the clipboard.
+
 ## Sources
 
 
