@@ -221,6 +221,7 @@ public static unsafe class SystemInfo
             }
 
             byte* desc = stackalloc byte[320];
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             try
             {
                 for (uint i = 0; i < 16; i++)
@@ -244,6 +245,13 @@ public static unsafe class SystemInfo
                         if ((flags & 2) != 0)
                         {
                             continue; // the software adapter ("Basic Render Driver")
+                        }
+
+                        // the same card can be listed more than once (a virtual display driver adds an adapter with another LUID): the PCI identity tells
+                        string identity = *(uint*)(desc + 256) + "/" + *(uint*)(desc + 260) + "/" + *(uint*)(desc + 264) + "/" + *(uint*)(desc + 268);
+                        if (!seen.Add(identity))
+                        {
+                            continue;
                         }
 
                         string name = Collapse(new string((char*)desc));
