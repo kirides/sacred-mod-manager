@@ -161,12 +161,12 @@ internal static class ScreenshotRunner
         Save(window, Path.Combine(directory, "13-launchers-settings-light.png"));
         vm.SectionIndex = 0;
         await Task.Delay(300);
-        if (window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Flyout is not null && Avalonia.Automation.AutomationProperties.GetName(b) == "Choose how to start Sacred") is { } chevron)
+        if (window is MainWindow main)
         {
-            chevron.Flyout!.ShowAt(chevron);
+            main.ShowLauncherMenu();
             await Task.Delay(500);
             Save(window, Path.Combine(directory, "13-launchers-start-dropdown-light.png"));
-            chevron.Flyout.Hide();
+            Avalonia.Controls.Primitives.FlyoutBase.GetAttachedFlyout(main.FindControl<Control>("LaunchGroup")!)?.Hide();
         }
 
         // the bug report window, filled in and previewed

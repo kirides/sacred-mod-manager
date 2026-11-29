@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -31,6 +32,19 @@ public sealed partial class MainWindow : Window
             }
         };
     }
+
+    /// <summary>Opens the launcher menu under the whole Start button, its left edge on the launch button's.</summary>
+    internal void ShowLauncherMenu()
+    {
+        if (LaunchGroup.GetValue(FlyoutBase.AttachedFlyoutProperty) is Flyout { Content: Control menu })
+        {
+            menu.Width = LaunchGroup.Bounds.Width - 9; // the flyout presenter adds its own padding
+        }
+
+        FlyoutBase.ShowAttachedFlyout(LaunchGroup);
+    }
+
+    private void OnLauncherMenuClick(object? sender, RoutedEventArgs e) => ShowLauncherMenu();
 
     protected override void OnDataContextChanged(EventArgs e)
     {
