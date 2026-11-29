@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SacredModManager.Core.App;
@@ -43,6 +44,9 @@ public sealed partial class SettingsPageViewModel(MainWindowViewModel app) : Obs
     [ObservableProperty]
     public partial bool LinkOk { get; set; }
 
+    /// <summary>The player's launchers (name and arguments for Sacred.exe), edited in place; every change is saved.</summary>
+    public ObservableCollection<LauncherEditor> Launchers { get; } = [];
+
     public bool LinksSupported => UriSchemeRegistrar.IsSupported;
     public bool CanTakeOverLinks => LinksSupported && RegisterLinks && !LinkOk;
 
@@ -64,9 +68,47 @@ public sealed partial class SettingsPageViewModel(MainWindowViewModel app) : Obs
         CheckForUpdates = app.Settings.CheckForUpdates;
         RegisterLinks = app.Settings.RegisterLinks;
         RefreshLinkState();
+        Launchers.Clear();
+        foreach (GameLauncher l in app.Settings.Launchers)
+        {
+            Launchers.Add(new LauncherEditor(this) { Name = l.Name, Arguments = l.Arguments });
+        }
+
         FolderOk = app.HasGame;
         FolderMessage = app.HasGame ? "Found Sacred.exe. Mods go into " + Path.Combine(app.GameFolder, "mods") : "No Sacred.exe in this folder.";
         _loading = false;
+    }
+
+    [RelayCommand]
+    private void AddLauncher()
+    {
+        Launchers.Add(new LauncherEditor(this));
+    }
+
+    [RelayCommand]
+    private void RemoveLauncher(LauncherEditor? launcher)
+    {
+        if (launcher is not null && Launchers.Remove(launcher))
+        {
+            SaveLaunchers();
+        }
+    }
+
+    /// <summary>Writes the edited launchers to the settings (rows without a name or with a name used before are left out) and refreshes the Start button.</summary>
+    internal void SaveLaunchers()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        app.Settings.Launchers = Launchers
+            .Where(l => !string.IsNullOrWhiteSpace(l.Name))
+            .DistinctBy(l => l.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(l => new GameLauncher { Name = l.Name.Trim(), Arguments = l.Arguments.Trim() })
+            .ToList();
+        app.SaveSettings();
+        app.RefreshLaunchers();
     }
 
     partial void OnThemeIndexChanged(int value)
@@ -252,4 +294,18 @@ public sealed partial class SettingsPageViewModel(MainWindowViewModel app) : Obs
             app.SetStatus("The cache could not be cleared: " + ex.Message, error: true);
         }
     }
+}
+
+/// <summary>One row of the launcher list in the settings.</summary>
+public sealed partial class LauncherEditor(SettingsPageViewModel page) : ObservableObject
+{
+    [ObservableProperty]
+    public partial string Name { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Arguments { get; set; } = string.Empty;
+
+    partial void OnNameChanged(string value) => page.SaveLaunchers();
+
+    partial void OnArgumentsChanged(string value) => page.SaveLaunchers();
 }

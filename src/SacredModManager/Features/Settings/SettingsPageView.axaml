@@ -52,6 +52,27 @@
           </StackPanel>
         </Border>
 
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Launchers" Classes="h2" />
+            <TextBlock Text="Other ways to start Sacred: the same Sacred.exe with extra arguments (for example -gear-instance). The Start button remembers the last one you started; the others are in its drop-down." Classes="secondary" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Launchers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="settings:LauncherEditor">
+                  <Grid ColumnDefinitions="160,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                    <TextBox Text="{Binding Name}" PlaceholderText="Name" AutomationProperties.Name="Launcher name" />
+                    <TextBox Grid.Column="1" Text="{Binding Arguments}" PlaceholderText="Arguments" AutomationProperties.Name="Launcher arguments" />
+                    <Button Grid.Column="2" Command="{Binding $parent[ItemsControl].((settings:SettingsPageViewModel)DataContext).RemoveLauncherCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Remove launcher" ToolTip.Tip="Remove this launcher">
+                      <PathIcon Data="{StaticResource IconDelete}" />
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Content="Add a launcher" Command="{Binding AddLauncherCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+
         <Border Classes="card" IsVisible="{Binding LinksSupported}">
           <StackPanel Spacing="10">
             <TextBlock Text="Links" Classes="h2" />

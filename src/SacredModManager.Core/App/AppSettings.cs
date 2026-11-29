@@ -44,10 +44,24 @@ public sealed class AppSettings
 
     /// <summary>Register the manager as the handler of gear-mod-manager:// links (Windows and Linux, current user only).</summary>
     public bool RegisterLinks { get; set; } = true;
+
+    /// <summary>Extra ways to start Sacred (the same Sacred.exe, other command-line arguments). The plain start is always there and is not listed.</summary>
+    public List<GameLauncher> Launchers { get; set; } = [];
+
+    /// <summary>The name of the launcher the main part of the Start button uses; empty: the plain start.</summary>
+    public string LastLauncher { get; set; } = string.Empty;
+}
+
+/// <summary>A named way to start the game: Sacred.exe of the game folder with these arguments.</summary>
+public sealed class GameLauncher
+{
+    public string Name { get; set; } = string.Empty;
+    public string Arguments { get; set; } = string.Empty;
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(GameLauncher))]
 internal sealed partial class SettingsJsonContext : JsonSerializerContext;
 
 public static class SettingsFile
@@ -62,6 +76,8 @@ public static class SettingsFile
                 if (s is not null)
                 {
                     s.Sources = (s.Sources ?? [.. AppSettings.DefaultSources]).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    s.Launchers = (s.Launchers ?? []).Where(l => l is not null && !string.IsNullOrWhiteSpace(l.Name)).DistinctBy(l => l.Name.Trim(), StringComparer.OrdinalIgnoreCase).ToList();
+                    s.LastLauncher ??= string.Empty;
                     if (s.SacredBildSourceOffered != true)
                     {
                         // a settings file from before Sacred-Bild was a default: offer it once

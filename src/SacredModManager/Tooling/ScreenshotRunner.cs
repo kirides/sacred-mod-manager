@@ -151,6 +151,24 @@ internal static class ScreenshotRunner
             vm.Dialog.Answer(false);
         }
 
+        // the launchers: the settings card, the Start button with its drop-down open
+        vm.Settings.Launchers = [new Core.App.GameLauncher { Name = "Gear instance", Arguments = "-gear-instance" }, new Core.App.GameLauncher { Name = "Gear mods only", Arguments = "-gear-mods" }];
+        vm.Settings.LastLauncher = "Gear instance";
+        vm.RefreshLaunchers();
+        vm.SettingsPage.Reload();
+        vm.SectionIndex = 3;
+        await Task.Delay(500);
+        Save(window, Path.Combine(directory, "13-launchers-settings-light.png"));
+        vm.SectionIndex = 0;
+        await Task.Delay(300);
+        if (window is MainWindow main)
+        {
+            main.ShowLauncherMenu();
+            await Task.Delay(500);
+            Save(window, Path.Combine(directory, "13-launchers-start-dropdown-light.png"));
+            Avalonia.Controls.Primitives.FlyoutBase.GetAttachedFlyout(main.FindControl<Control>("LaunchGroup")!)?.Hide();
+        }
+
         // the bug report window, filled in and previewed
         vm.BugReport.Open();
         if (vm.BugReport.Executables.Count > 0)
