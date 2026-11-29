@@ -49,7 +49,7 @@
                     <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12" />
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedRight" ShowMode="Standard">
-                        <ItemsControl ItemsSource="{Binding OtherLaunchers}" MinWidth="190" Margin="-8">
+                        <ItemsControl ItemsSource="{Binding OtherLaunchers}" Width="184" Margin="-8,-4">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="shell:MainWindowViewModel+LauncherChoice">
                               <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Padding="12,8"
