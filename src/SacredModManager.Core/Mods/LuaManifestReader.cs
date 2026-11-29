@@ -227,6 +227,7 @@ public static class LuaManifestReader
             DefaultEnabled = !(t["enabled"].Type == LuaValueType.Boolean && !t["enabled"].Read<bool>()),
             Requires = StringList(t["requires"]),
             Recommended = StringList(t["recommended"]),
+            Incompatible = StringList(t["incompatible"]),
             Settings = Tables(t["settings"]).Select(ReadSetting).OfType<SettingDecl>().ToList(),
             Keys = Tables(t["keys"]).Select(ReadKey).OfType<KeyDecl>().ToList(),
         };

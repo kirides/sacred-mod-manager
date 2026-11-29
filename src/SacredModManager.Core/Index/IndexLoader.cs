@@ -52,6 +52,9 @@ public sealed class CatalogMod
 
     /// <summary>Minimum versions of recommended items (<c>"id&gt;=1.2.0"</c>).</summary>
     public IReadOnlyDictionary<string, string> RecommendedMinVersions { get; init; } = new Dictionary<string, string>(0);
+
+    /// <summary>Ids of items that must not be on together with this one (<c>incompatible</c>); listed by either of the two, the conflict counts both ways.</summary>
+    public IReadOnlyList<string> Incompatible { get; init; } = [];
     public bool DefaultEnabled { get; init; } = true;
 
     /// <summary>Absolute URL of the thumbnail, or null.</summary>
@@ -364,6 +367,8 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
                 requires.Add(GearPluginId); // every Gear mod runs on Sacred Gear: no mod can forget to say so (an explicit "sacred-gear>=x" in the index keeps its minimum)
             }
 
+            List<string> incompatible = ParseRequirements(m.Incompatible, "incompatible entry", label, m.Id!, catalog).Ids.Where(x => x != m.Id).ToList();
+            recommended.RemoveAll(r => incompatible.Contains(r)); // a conflict is never a recommendation
             recommended.RemoveAll(r => r == m.Id || requires.Contains(r)); // needing it already says more than recommending it
 
             var mod = new CatalogMod
@@ -373,7 +378,7 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
                 Name = m.Name?.Trim() ?? string.Empty, Version = m.Version?.Trim() ?? string.Empty,
                 Author = m.Author?.Trim() ?? string.Empty, Description = m.Description?.Trim() ?? string.Empty,
                 Tags = (m.Tags ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim().ToLower(CultureInfo.InvariantCulture)).Distinct().Take(12).ToList(),
-                Requires = requires, MinVersions = minVersions, Recommended = recommended, RecommendedMinVersions = recommendedMins,
+                Requires = requires, MinVersions = minVersions, Recommended = recommended, RecommendedMinVersions = recommendedMins, Incompatible = incompatible,
                 DefaultEnabled = m.DefaultEnabled ?? true, ThumbnailUrl = thumb?.Url, ThumbnailPath = thumb?.Path, Images = images, Changelog = ParseImage(m.Changelog),
                 DownloadUrl = download!, DownloadSha256 = dl!.Sha256?.Trim().ToLowerInvariant(), PackageVersion = dl.Version?.Trim() ?? string.Empty,
                 IndexUrl = indexUrl, IndexName = label, DownloadInner = CleanPath(dl.Inner),

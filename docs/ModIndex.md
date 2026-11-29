@@ -52,6 +52,7 @@ needed when `mods` is present, unless every mod carries its own `download`.
 | `images` | string[] | no | Pictures for the viewer: clicking the mod's picture opens a carousel (arrow keys, dots, Esc). Each is a path relative to the zip root or an absolute https URL; at most 24. Without a `thumbnail` the first image is the list picture; without `images` the thumbnail is the only picture |
 | `changelog` | string | no | A markdown file with the mod's release notes: one `## vX.Y.Z (date)` section per version, newest first, bullets below. A path relative to the zip root or an absolute https URL. The manager shows what is new between the installed and the available version (mod details, and the Update all list) |
 | `requires` | string[] | no | What this one needs: ids (copied from `mod.lua`), each optionally with a minimum version, `"sacred-gear>=0.4.1"`. See [Minimum versions](#minimum-versions) |
+| `incompatible` | string[] | no | Ids of mods that must not be on together with this entry (plain ids, no versions). It counts both ways. See *Incompatible* below |
 | `recommended` | string[] | no | Ids that go well with this entry, same syntax as `requires` (`"sacred-theme"`, `"sacred-theme>=0.3.0"`). Never installed on their own: see [Recommended](#recommended) |
 | `defaultEnabled` | boolean | no | `false` when `mod.lua` says `enabled = false`; leave out otherwise |
 | `download` | object | no | `{ "url": ..., "version": ..., "sha256": ... }`: overrides the index's `download` for this mod |
@@ -130,6 +131,16 @@ the rest of the index: the manager never installs anything because of it unless 
   Updates of mods that are already installed do not ask again.
 * A recommendation that no source offers (or only in a version below its minimum) is not offered. An id that the entry also `requires`, or the entry's own id, is dropped.
 * `mod.lua` may carry `recommended = {'sacred-theme'}` too (Sacred Gear ignores the field); the index generator copies it. As with `requires`, a minimum version can be written in the index.
+
+### Incompatible
+
+`incompatible` names mods that must not be on together with an entry (two mods that change the same thing, such as a standalone tweak and a bundle that does the same). It is plain data; Sacred Gear itself does not check it, the manager does.
+
+* The conflict counts **both ways**: when A lists B, B is incompatible with A as well, even if B says nothing.
+* **Mod details** list the incompatible mods under *Incompatible with*, each marked installed and on, installed and off, or not installed. A mod that is on while an incompatible one is on shows a warning in the list and in its details.
+* **Switching a mod on** while an incompatible one is on asks first: turn the other one off and switch this one on, or leave everything as it is. Nothing is turned off without the player's yes.
+* Installing does not switch anything on or off. An id the entry itself carries is dropped; an id that is also *recommended* is no longer recommended.
+* `mod.lua` may carry `incompatible = {'reborn'}` (Sacred Gear ignores the field); the index generator copies it.
 
 ### Sacred Gear is implied
 

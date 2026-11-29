@@ -20,6 +20,9 @@ public sealed class ModManifest
     /// <summary>Ids of mods that go well with this one (<c>recommended</c> in mod.lua); Sacred Gear ignores the field. Only shown, never acted on.</summary>
     public IReadOnlyList<string> Recommended { get; init; } = [];
 
+    /// <summary>Ids of mods that must not be on together with this one (<c>incompatible</c> in mod.lua); Sacred Gear ignores the field. The manager warns and offers to turn the other off.</summary>
+    public IReadOnlyList<string> Incompatible { get; init; } = [];
+
     /// <summary>The mod's own default: <c>enabled = false</c> in mod.lua means off until the player switches it on.</summary>
     public bool DefaultEnabled { get; init; } = true;
 

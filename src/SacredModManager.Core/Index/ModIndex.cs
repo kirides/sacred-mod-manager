@@ -225,6 +225,9 @@ public sealed class IndexMod
     /// <summary>Ids (optionally <c>id&gt;=version</c>, like <c>requires</c>) of items that go well with this one. Never installed by themselves: the manager only offers them.</summary>
     public List<string>? Recommended { get; set; }
 
+    /// <summary>Ids of items that must not be on together with this one. It counts both ways. The manager warns, and offers to turn the other one off when this one is switched on.</summary>
+    public List<string>? Incompatible { get; set; }
+
     public bool? DefaultEnabled { get; set; }
 
     /// <summary>Overrides the index's download for this mod.</summary>

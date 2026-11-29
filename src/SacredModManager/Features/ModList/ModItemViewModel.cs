@@ -107,6 +107,23 @@ public sealed partial class ModItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string MissingText { get; set; } = string.Empty;
 
+    /// <summary>Ids of mods that must not be on together with this one, as the mod and the index list them (the mods that list this one are not in it).</summary>
+    public IReadOnlyList<string> IncompatibleIds { get; private set; } = [];
+
+    /// <summary>This mod is on while a mod incompatible with it is on too.</summary>
+    [ObservableProperty]
+    public partial bool HasConflict { get; set; }
+
+    [ObservableProperty]
+    public partial string ConflictText { get; set; } = string.Empty;
+
+    /// <summary>The incompatible mods, for the details: each with its state.</summary>
+    public ObservableCollection<RequirementViewModel> Incompatibles { get; } = [];
+
+    public bool HasIncompatibles => Incompatibles.Count > 0;
+
+    public void NotifyIncompatibles() => OnPropertyChanged(nameof(HasIncompatibles));
+
     [ObservableProperty]
     public partial Bitmap? Thumbnail { get; set; }
 
@@ -421,6 +438,8 @@ public sealed partial class ModItemViewModel : ObservableObject
             string state = present ? "installed" : offered ? "not installed" : "not installed, no source offers it";
             Recommendations.Add(new RequirementViewModel(rec, min is null ? name : name + " " + min + "+", state, present));
         }
+
+        IncompatibleIds = (catalog?.Incompatible ?? []).Concat(m?.Incompatible ?? []).Where(x => x != Id).Distinct(StringComparer.Ordinal).ToList();
 
         HasMissingRequirements = installed is not null && missing > 0;
         MissingText = HasMissingRequirements ? "Needs " + string.Join(", ", missingNames) : string.Empty;

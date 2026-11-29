@@ -643,6 +643,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
         }
 
         UpdateLoadOrder();
+        UpdateConflicts();
         InstalledCount = AllItems.Count(i => i.IsInstalled);
         UpdateCount = AllItems.Count(i => i.UpdateAvailable);
         AvailableCount = AllItems.Count(i => i.IsAvailable);
@@ -684,6 +685,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
             {
                 item.NotifyWontLoadText();
             }
+        }
+    }
+
+    /// <summary>The ids of the mods that conflict with <paramref name="item"/> (its own <c>incompatible</c> list, and the mods that list it), whether installed or not.</summary>
+    private List<string> IncompatibleWith(ModItemViewModel item)
+    {
+        List<string> found = Incompatibility.With(item.Id, item.IncompatibleIds, AllItems.Select(i => (i.Id, (IEnumerable<string>)i.IncompatibleIds)));
+        foreach (string id in item.IncompatibleIds.Where(id => !found.Contains(id)))
+        {
+            found.Add(id); // listed by this mod, even if no source offers it
+        }
+
+        return found;
+    }
+
+    /// <summary>The installed mods that are on and conflict with <paramref name="item"/>.</summary>
+    private List<ModItemViewModel> ActiveConflicts(ModItemViewModel item)
+        => IncompatibleWith(item).Select(id => _items.GetValueOrDefault(id)).OfType<ModItemViewModel>().Where(o => o.IsInstalled && o.IsMod && o.IsEnabled && !o.HasError).ToList();
+
+    private void UpdateConflicts()
+    {
+        foreach (ModItemViewModel item in AllItems)
+        {
+            item.Incompatibles.Clear();
+            foreach (string id in IncompatibleWith(item))
+            {
+                ModItemViewModel? other = _items.GetValueOrDefault(id);
+                bool on = other is { IsInstalled: true, IsMod: true, IsEnabled: true, HasError: false };
+                string state = other is not { IsInstalled: true } ? "not installed" : on ? "installed and on" : "installed, off";
+                item.Incompatibles.Add(new RequirementViewModel(id, other?.Name ?? id, state, !on));
+            }
+
+            List<ModItemViewModel> active = item.IsInstalled && item.IsMod && item.IsEnabled && !item.HasError ? ActiveConflicts(item) : [];
+            item.HasConflict = active.Count > 0;
+            item.ConflictText = active.Count > 0 ? "Incompatible with " + string.Join(", ", active.Select(o => o.Name)) + ", which " + (active.Count == 1 ? "is" : "are") + " on" : string.Empty;
+            item.NotifyIncompatibles();
         }
     }
 
@@ -900,6 +937,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
                     await Dialog.ShowAsync(item.Name + " stays off", "A mod it needs is too old. Update it first, then switch this one on.", "OK", lines: tooOld);
                     item.ResyncEnabled();
                     return;
+                }
+
+                List<ModItemViewModel> clashes = ActiveConflicts(item);
+                if (clashes.Count > 0)
+                {
+                    DialogResult answer = await Dialog.ShowAsync(item.Name + " does not work with " + string.Join(", ", clashes.Select(c => c.Name)),
+                        "The mods listed below are marked incompatible with " + item.Name + ". Turn them off and switch " + item.Name + " on, or leave everything as it is.",
+                        "Turn them off and switch on", "Keep as is", lines: clashes.Select(c => c.Name));
+                    if (!answer.Primary)
+                    {
+                        item.ResyncEnabled();
+                        return;
+                    }
+
+                    foreach (ModItemViewModel clash in clashes.Where(c => c.Installed?.Manifest is not null))
+                    {
+                        _store.State.SetEnabled(clash.Id, false);
+                    }
                 }
 
                 foreach (string req in manifest.Requires)
