@@ -52,7 +52,7 @@
           </StackPanel>
         </Border>
 
-        <Border Classes="card" IsVisible="{Binding HasGame}">
+        <Border Classes="card">
           <StackPanel Spacing="10">
             <TextBlock Text="Launchers" Classes="h2" />
             <TextBlock Text="Other ways to start Sacred: the same Sacred.exe with extra arguments (for example -gear-instance). The Start button remembers the last one you started; the others are in its drop-down." Classes="secondary" TextWrapping="Wrap" />
