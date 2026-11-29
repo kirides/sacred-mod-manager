@@ -211,6 +211,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
         public string StartText => IsPlain ? PlainStartText : "Start " + Name;
 
         /// <summary>The label of the main button: short, because the navigation is narrow.</summary>
+        /// <summary>The text of a drop-down entry: the plain start is called "Sacred".</summary>
+        public string MenuText => IsPlain ? "Sacred" : Name;
+
         public string ButtonText => IsPlain ? PlainStartText : Name;
     }
 
@@ -220,6 +223,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
 
     /// <summary>The other launchers, listed in the drop-down of the Start button.</summary>
     public ObservableCollection<LauncherChoice> OtherLaunchers { get; } = [];
+
+    /// <summary>Rounded on the left only while the drop-down arrow sits beside the button.</summary>
+    public Avalonia.CornerRadius MainButtonCorners => HasOtherLaunchers ? new(6, 0, 0, 6) : new(6);
 
     public bool HasOtherLaunchers => OtherLaunchers.Count > 0;
 
@@ -238,6 +244,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
         }
 
         OnPropertyChanged(nameof(HasOtherLaunchers));
+        OnPropertyChanged(nameof(MainButtonCorners));
     }
 
     [RelayCommand]
