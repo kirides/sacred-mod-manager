@@ -48,8 +48,8 @@
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="shell:MainWindowViewModel+LauncherChoice">
                               <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Padding="12,8"
-                                      Command="{Binding $parent[ItemsControl].((shell:MainWindowViewModel)DataContext).StartLauncherCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding StartText}">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10"><PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" /><TextBlock Grid.Column="1" Text="{Binding MenuText}" TextTrimming="CharacterEllipsis" /></Grid>
+                                      Command="{Binding $parent[ItemsControl].((shell:MainWindowViewModel)DataContext).StartLauncherCommand}" CommandParameter="{Binding}">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10"><PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding MenuText}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
                               </Button>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
