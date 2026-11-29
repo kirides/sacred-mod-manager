@@ -45,6 +45,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
     public MainWindowViewModel(AppSettings settings, AppPaths paths, string? settingsPath)
     {
         Settings = settings;
+        RefreshLaunchers();
         _paths = paths;
         _settingsPath = settingsPath;
         _service = new ModManagerService(paths, _fetcher);
@@ -151,6 +152,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
     {
         OnPropertyChanged(nameof(GameFolderName));
         OnPropertyChanged(nameof(WindowTitle));
+        RefreshLaunchers();
     }
 
     /// <summary>Uses the folder (when it has Sacred.exe), saves it and reloads. Returns an error text or null.</summary>
@@ -200,17 +202,58 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
         }
     }
 
-    [RelayCommand]
-    private void LaunchGame()
+    /// <summary>The name of the plain start (no arguments), which is always the first way to start the game.</summary>
+    public const string PlainStartText = "Start Sacred";
+
+    /// <summary>One way to start the game: the plain start (<see cref="IsPlain"/>) or a launcher of the settings.</summary>
+    public sealed record LauncherChoice(string Name, string Arguments, bool IsPlain, string Exe = "Sacred.exe")
     {
-        if (!HasGame)
+        public string StartText => IsPlain ? PlainStartText : "Start " + Name;
+    }
+
+    /// <summary>The launcher the main part of the Start button starts: the last one that was started.</summary>
+    [ObservableProperty]
+    public partial LauncherChoice CurrentLauncher { get; set; } = new(string.Empty, string.Empty, true);
+
+    /// <summary>The other launchers, listed in the drop-down of the Start button.</summary>
+    public ObservableCollection<LauncherChoice> OtherLaunchers { get; } = [];
+
+    public bool HasOtherLaunchers => OtherLaunchers.Count > 0;
+
+    /// <summary>Rebuilds the launcher choices from the settings (the plain start first, then the player's launchers).</summary>
+    public void RefreshLaunchers()
+    {
+        var all = new List<LauncherChoice> { new(string.Empty, string.Empty, true) };
+        all.AddRange(GameLocator.FindBuiltInLaunchers(GameFolder).Select(l => new LauncherChoice(l.Name, string.Empty, false, l.Exe)));
+        all.AddRange(Settings.Launchers.Where(l => !GameLocator.BuiltInLaunchers.Any(b => string.Equals(b.Name, l.Name.Trim(), StringComparison.OrdinalIgnoreCase))).Where(l => !string.IsNullOrWhiteSpace(l.Name)).Select(l => new LauncherChoice(l.Name.Trim(), l.Arguments.Trim(), false)));
+        LauncherChoice current = all.FirstOrDefault(l => !l.IsPlain && string.Equals(l.Name, Settings.LastLauncher, StringComparison.OrdinalIgnoreCase)) ?? all[0];
+        CurrentLauncher = current;
+        OtherLaunchers.Clear();
+        foreach (LauncherChoice l in all.Where(l => l != current))
+        {
+            OtherLaunchers.Add(l);
+        }
+
+        OnPropertyChanged(nameof(HasOtherLaunchers));
+    }
+
+    [RelayCommand]
+    private void LaunchGame() => StartLauncher(CurrentLauncher);
+
+    [RelayCommand]
+    private void StartLauncher(LauncherChoice? launcher)
+    {
+        if (!HasGame || launcher is null)
         {
             return;
         }
 
-        if (GameLocator.Launch(GameFolder, out string? error))
+        if (GameLocator.Launch(GameFolder, out string? error, launcher.Arguments, launcher.Exe))
         {
-            SetStatus("Started Sacred.");
+            SetStatus(launcher.IsPlain ? "Started Sacred." : "Started Sacred (" + launcher.Name + ").");
+            Settings.LastLauncher = launcher.IsPlain ? string.Empty : launcher.Name;
+            SaveSettings();
+            RefreshLaunchers();
             PollGame();
         }
         else

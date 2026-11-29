@@ -41,9 +41,26 @@
                   <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{DynamicResource AppErrBrush}" IsVisible="{Binding NoGame}" />
                   <TextBlock Text="{Binding GameStateText}" Classes="hint" VerticalAlignment="Center" />
                 </StackPanel>
-                <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding LaunchGameCommand}" IsEnabled="{Binding CanLaunch}" IsVisible="{Binding HasGame}">
-                  <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="Start Sacred" /></StackPanel>
-                </Button>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" IsVisible="{Binding HasGame}">
+                  <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding LaunchGameCommand}" IsEnabled="{Binding CanLaunch}">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="{Binding CurrentLauncher.StartText}" TextTrimming="CharacterEllipsis" /></StackPanel>
+                  </Button>
+                  <Button Grid.Column="1" Classes="primary" Padding="8,6" IsEnabled="{Binding CanLaunch}" IsVisible="{Binding HasOtherLaunchers}" AutomationProperties.Name="Choose how to start Sacred" ToolTip.Tip="Start Sacred another way">
+                    <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12" />
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedRight">
+                        <ItemsControl ItemsSource="{Binding OtherLaunchers}" MinWidth="180">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="shell:MainWindowViewModel+LauncherChoice">
+                              <Button Classes="link" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding StartText}"
+                                      Command="{Binding $parent[ItemsControl].((shell:MainWindowViewModel)DataContext).StartLauncherCommand}" CommandParameter="{Binding}" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                </Grid>
                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding OpenModsFolderCommand}" IsVisible="{Binding HasGame}">
                   <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconFolder}" /><TextBlock Text="Open mods folder" /></StackPanel>
                 </Button>

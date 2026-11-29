@@ -66,6 +66,17 @@ public static class GameLocator
         }
     }
 
+    /// <summary>Other executables that start the game; each is offered when it sits next to Sacred.exe.</summary>
+    public static IReadOnlyList<(string Name, string Exe)> BuiltInLaunchers { get; } =
+    [
+        ("Closed Net Client", "SacredClosedNet.exe"),
+        ("ReBorn", "SacredReborn.exe"),
+    ];
+
+    /// <summary>The built-in launchers whose executable exists in <paramref name="folder"/>.</summary>
+    public static IEnumerable<(string Name, string Exe)> FindBuiltInLaunchers(string folder)
+        => string.IsNullOrEmpty(folder) ? [] : BuiltInLaunchers.Where(l => File.Exists(Path.Combine(folder, l.Exe)));
+
     /// <summary>Set by the screenshot mode: no process lookup, the game is reported as not running.</summary>
     public static bool SuppressProcessCheck { get; set; }
 
@@ -81,19 +92,22 @@ public static class GameLocator
         }
 
         var paths = new List<string?>();
-        foreach (Process p in Process.GetProcessesByName("Sacred"))
+        foreach (string name in BuiltInLaunchers.Select(l => Path.GetFileNameWithoutExtension(l.Exe)).Prepend("Sacred"))
         {
-            try
+            foreach (Process p in Process.GetProcessesByName(name))
             {
-                paths.Add(p.MainModule?.FileName);
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
-            {
-                paths.Add(null); // not readable: cannot tell, assume it is ours
-            }
-            finally
-            {
-                p.Dispose();
+                try
+                {
+                    paths.Add(p.MainModule?.FileName);
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                    paths.Add(null); // not readable: cannot tell, assume it is ours
+                }
+                finally
+                {
+                    p.Dispose();
+                }
             }
         }
 
@@ -121,14 +135,14 @@ public static class GameLocator
         return false;
     }
 
-    /// <summary>Starts the game from its own folder; false when it cannot be started.</summary>
-    public static bool Launch(string folder, out string? error)
+    /// <summary>Starts the game from its own folder; false when it cannot be started. <paramref name="arguments"/> go to Sacred.exe as typed.</summary>
+    public static bool Launch(string folder, out string? error, string? arguments = null, string exeName = "Sacred.exe")
     {
         error = null;
         try
         {
-            string exe = Path.Combine(folder, "Sacred.exe");
-            using Process? p = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = folder, UseShellExecute = true });
+            string exe = Path.Combine(folder, exeName);
+            using Process? p = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = folder, UseShellExecute = true, Arguments = arguments ?? string.Empty });
             return p is not null;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
