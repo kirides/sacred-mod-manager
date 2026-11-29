@@ -66,7 +66,7 @@ public class BugReportTests
     [InlineData("1600", false)]
     [InlineData("0.75", false)]
     [InlineData("LOADING0.BMP", false)]
-    [InlineData("john@example.com", true)]
+    [InlineData("user@example.com", true)]
     [InlineData("https://x.y/z", true)]
     [InlineData("fe80::1ff:fe23:4567:890a", true)]
     public void ValueRules(string value, bool sensitive) => Assert.Equal(sensitive, SettingsPrivacy.IsSensitiveValue(value));
