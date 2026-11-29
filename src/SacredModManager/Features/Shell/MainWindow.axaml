@@ -49,7 +49,7 @@
                             <DataTemplate x:DataType="shell:MainWindowViewModel+LauncherChoice">
                               <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Padding="12,8"
                                       Command="{Binding $parent[ItemsControl].((shell:MainWindowViewModel)DataContext).StartLauncherCommand}" CommandParameter="{Binding}">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10"><PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding MenuText}" TextWrapping="Wrap" VerticalAlignment="Center" /></Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10"><PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding MenuText}" VerticalAlignment="Center" /></Grid>
                               </Button>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
@@ -117,7 +117,7 @@
           <Border Classes="banner info" Margin="16,10,16,0" IsVisible="{Binding AppUpdateAvailable}">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
               <PathIcon Data="{StaticResource IconUpgrade}" Foreground="{DynamicResource AppAccentBrush}" />
-              <TextBlock Grid.Column="1" Text="{Binding AppUpdateText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding AppUpdateText}" VerticalAlignment="Center" />
               <Button Grid.Column="2" Classes="primary" Content="Click here to open the release" Command="{Binding OpenAppUpdateCommand}" ToolTip.Tip="Opens the page of the new version in your browser. Nothing is downloaded by the manager." />
               <Button Grid.Column="3" Classes="flat" Command="{Binding DismissAppUpdateCommand}" ToolTip.Tip="Not now (this version is not announced again)" AutomationProperties.Name="Close"><PathIcon Data="{StaticResource IconClose}" /></Button>
             </Grid>

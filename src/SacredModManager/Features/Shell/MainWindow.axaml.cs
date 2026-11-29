@@ -38,7 +38,7 @@ public sealed partial class MainWindow : Window
     {
         if (LaunchGroup.GetValue(FlyoutBase.AttachedFlyoutProperty) is Flyout { Content: Control menu })
         {
-            menu.Width = LaunchGroup.Bounds.Width - 9; // the flyout presenter adds its own padding
+            menu.MinWidth = LaunchGroup.Bounds.Width - 9; // the menu is at least as wide as the button group and grows to the right for long names
         }
 
         FlyoutBase.ShowAttachedFlyout(LaunchGroup);
