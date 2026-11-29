@@ -209,6 +209,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
     public sealed record LauncherChoice(string Name, string Arguments, bool IsPlain, string Exe = "Sacred.exe")
     {
         public string StartText => IsPlain ? PlainStartText : "Start " + Name;
+
+        /// <summary>The label of the main button: short, because the navigation is narrow.</summary>
+        public string ButtonText => IsPlain ? PlainStartText : Name;
     }
 
     /// <summary>The launcher the main part of the Start button starts: the last one that was started.</summary>

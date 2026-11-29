@@ -42,8 +42,8 @@
                   <TextBlock Text="{Binding GameStateText}" Classes="hint" VerticalAlignment="Center" />
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" IsVisible="{Binding HasGame}">
-                  <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding LaunchGameCommand}" IsEnabled="{Binding CanLaunch}">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="{Binding CurrentLauncher.StartText}" TextTrimming="CharacterEllipsis" /></StackPanel>
+                  <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding LaunchGameCommand}" IsEnabled="{Binding CanLaunch}" ToolTip.Tip="{Binding CurrentLauncher.StartText}">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="{Binding CurrentLauncher.ButtonText}" TextTrimming="CharacterEllipsis" /></StackPanel>
                   </Button>
                   <Button Grid.Column="1" Classes="primary" Padding="8,6" IsEnabled="{Binding CanLaunch}" IsVisible="{Binding HasOtherLaunchers}" AutomationProperties.Name="Choose how to start Sacred" ToolTip.Tip="Start Sacred another way">
                     <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12" />
