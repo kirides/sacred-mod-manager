@@ -1,3 +1,7 @@
+## 2026-12-02 (4c923d3)
+
+- Fixed: The bug report takes the Sacred-Bild and Sacred Gear versions from the DLLs themselves, and names a version file or record that disagrees.
+
 ## 2026-12-02 (76ced30)
 
 - New: Mod details let you install an older version. It is kept until you press Resume updates.
