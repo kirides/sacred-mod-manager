@@ -1,13 +1,8 @@
 # Mod index
 
 A `mod-index.json` lists the mods of a release for desktop mod managers (the Gear Mod Manager reads it). The index of the
-Sacred Gear mods is the reference example. It is plain JSON, UTF-8 without BOM. The release workflow publishes it as a release asset next to
-`sacred-gear-mods.zip`, so the stable URLs are:
-
-- `https://github.com/kirides/sacred-gear-mods/releases/latest/download/mod-index.json`
-- `https://github.com/kirides/sacred-gear-mods/releases/latest/download/sacred-gear-mods.zip`
-
-The zip holds `mods/<name>/...` (one folder per mod, ready to extract into the game folder) and `README.txt`.
+Sacred Gear mods is the reference example. It is plain JSON, UTF-8 without BOM. The manager reads it over raw HTTP from the repository's branch
+(`https://raw.githubusercontent.com/<owner>/<repo>/main/mod-index.json`); its downloads name exact release assets by tag.
 
 > **The rule: an index is purely declarative. Nothing is ever run.** An index (and a package) says what to download and which files to copy where, nothing else. No `.exe`, `.msi`,
 > `.bat`, `.cmd`, `.ps1`, `.sh` or any other installer or script step, no "post-install" hook, no shell: there is no field for it and there never will be. Fields named like `run`,
@@ -240,21 +235,10 @@ the download. The install question says "the archive ... inside it". Nothing ins
 A plugin writes a file with one of the extensions above only when its entry names that file in `install.files` (without wildcard). "Every file" (empty `install.files`), a folder
 name or a wildcard that would bring one in is refused, and so the player is never surprised by a script in the game folder. DLLs, ini and data files are not affected.
 
-### Downloads that name a GitHub release
+### Downloads are exact addresses
 
-A fixed `releases/latest/download/<name>` only works when the asset has a fixed name. When the asset name carries a version or a commit
-(`SacredGear-git-d9f303a72.zip`) or the release is a pre-release (nightlies), the download names the repository and a name pattern instead of a URL; the manager asks the
-GitHub API for the newest matching release:
-
-| Field of `download` | Meaning |
-|---|---|
-| `github` | `owner/repo` |
-| `asset` | The asset name pattern: `*` is any text, `?` one character, case-insensitive, the whole name must match, e.g. `SacredGear-git-*.zip`. Several patterns can be joined with `\|`, and one starting with `!` excludes: `SacredBild-git-*.zip\|!*-debug.zip` |
-| `prerelease` | `true` to also consider pre-releases (default: published releases only) |
-
-The newest release that is not a draft (and not a pre-release, unless asked) with a matching asset wins. Its **tag** becomes the version of the download, and the version
-of an entry that has none (`v1.2` is shown as `1.2`); the checksum GitHub publishes for the asset (`digest`) is checked after the download. `download.github` works in an
-entry's own `download` and in the index's `download`.
+`download.url` names one file, normally a release asset by tag (`https://github.com/<owner>/<repo>/releases/download/<tag>/<file>`), with its `sha256`. The manager never asks the
+GitHub API; the former `download.github` form is not read any more. Publish the files first, then write the index that names them.
 
 ### Examples
 
@@ -262,13 +246,13 @@ entry's own `download` and in the index's `download`.
 {
   "id": "sacred-gear", "kind": "plugin", "name": "SacredGear.dll", "author": "kirides",
   "description": "The mod kit that loads the Sacred Gear mods.", "tags": ["framework"], "platforms": ["win"],
-  "download": { "github": "kirides/sacred-bild", "asset": "SacredGear-git-*.zip", "prerelease": true },
+  "download": { "url": "https://github.com/kirides/sacred-bild/releases/download/<tag>/SacredGear-v<version>.zip", "sha256": "<hex>" },
   "install": { "files": ["SacredGear.dll"] }
 },
 {
   "id": "sacred-bild", "kind": "plugin", "name": "Sacred-Bild (ddraw.dll)", "author": "kirides", "platforms": ["win"],
   "description": "Replaces the game's ddraw.dll with the Sacred-Bild renderer.",
-  "download": { "github": "kirides/sacred-bild", "asset": "SacredBild-git-*.zip|!*-debug.zip", "prerelease": true },
+  "download": { "url": "https://github.com/kirides/sacred-bild/releases/download/<tag>/SacredBild-v<version>.zip", "sha256": "<hex>" },
   "install": { "files": [ { "from": "ddraw.dll", "to": "ddraw.dll" } ] }
 },
 {

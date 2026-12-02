@@ -33,23 +33,10 @@ public sealed class IndexDownload
     public string? Sha256 { get; set; }
 
     /// <summary>
-    /// Instead of <see cref="Url"/>: <c>owner/repo</c> of a GitHub repository. The manager asks GitHub for its newest release that has an asset
-    /// matching <see cref="Asset"/> (a name with * and ?), so the asset may carry a version or commit in its name. The tag becomes the version
-    /// of the download (and the version of an entry that gives none), the asset's digest the checksum.
-    /// </summary>
-    public string? Github { get; set; }
-
-    /// <summary>
     /// For a download that is an archive holding one more archive (some releases are wrapped like that): the path of the inner archive inside the download. The manager
     /// unpacks only that one entry (up to 64 MB) to a temporary file and reads the item's paths from it. The checksum is still the one of the download.
     /// </summary>
     public string? Inner { get; set; }
-
-    /// <summary>With <see cref="Github"/>: the asset name pattern, for example <c>SacredGear-git-*.zip</c>.</summary>
-    public string? Asset { get; set; }
-
-    /// <summary>With <see cref="Github"/>: also consider pre-releases (for nightly builds). Default false.</summary>
-    public bool? Prerelease { get; set; }
 
     /// <summary>Fields this version does not know. Never acted on; only looked at to warn about ones that sound like "run something" (see <see cref="CodeFields"/>).</summary>
     [JsonExtensionData]

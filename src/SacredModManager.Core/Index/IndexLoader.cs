@@ -34,9 +34,6 @@ public sealed class CatalogMod
     /// <summary>Tools: the program to start, relative to the tool's folder.</summary>
     public string? Launch { get; init; }
 
-    /// <summary>The GitHub release this entry's download is looked up in (see <see cref="IndexDownload.Github"/>), until it is resolved.</summary>
-    internal (string Repository, string Asset, bool Prerelease)? GithubSource { get; init; }
-
     public string Name { get; init; } = string.Empty;
     public string Version { get; internal set; } = string.Empty;
     public string Author { get; init; } = string.Empty;
@@ -160,7 +157,6 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
         var catalog = new IndexCatalog();
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var seenMods = new Dictionary<string, CatalogMod>(StringComparer.OrdinalIgnoreCase);
-        var pending = new List<CatalogMod>();
         var level = new List<(Uri Url, Uri? Parent)>();
         foreach (Uri root in roots)
         {
@@ -192,71 +188,14 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
                     Description = index.Description?.Trim() ?? string.Empty, Homepage = index.Homepage?.Trim() ?? string.Empty,
                 };
                 catalog.Indexes.Add(loaded);
-                AddMods(index, url, loaded, catalog, seenMods, pending);
+                AddMods(index, url, loaded, catalog, seenMods);
                 AddReferences(index, url, depth, visited, next, catalog);
             }
 
             level = next;
         }
 
-        await ResolveGithubDownloadsAsync(new GitHubReleaseResolver(fetcher), catalog, pending, ct).ConfigureAwait(false);
         return catalog;
-    }
-
-    /// <summary>Looks up the downloads that name a GitHub repository (a few requests, one per repository and asset pattern); an entry whose release cannot be found is dropped with a warning.</summary>
-    private async Task ResolveGithubDownloadsAsync(GitHubReleaseResolver github, IndexCatalog catalog, List<CatalogMod> pending, CancellationToken ct)
-    {
-        if (pending.Count == 0)
-        {
-            return;
-        }
-
-        using var gate = new SemaphoreSlim(4);
-        var results = await Task.WhenAll(pending.Select(async mod =>
-        {
-            await gate.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-                (string repo, string asset, bool pre) = mod.GithubSource!.Value;
-                return (Mod: mod, Asset: await github.ResolveAsync(repo, asset, pre, ct).ConfigureAwait(false), Error: (string?)null);
-            }
-            catch (Exception ex) when (ex is IndexException or FetchException)
-            {
-                return (Mod: mod, Asset: (ResolvedAsset?)null, Error: ex.Message);
-            }
-            finally
-            {
-                gate.Release();
-            }
-        })).ConfigureAwait(false);
-
-        foreach ((CatalogMod mod, ResolvedAsset? asset, string? error) in results)
-        {
-            if (asset is null)
-            {
-                catalog.Mods.Remove(mod);
-                catalog.Warnings.Add($"{mod.IndexName}: '{mod.Id}' skipped: {error}");
-                LoadedIndex? owner = catalog.Indexes.FirstOrDefault(i => i.Url == mod.IndexUrl);
-                if (owner is not null)
-                {
-                    owner.ModCount--;
-                }
-
-                continue;
-            }
-
-            mod.DownloadUrl = asset.Url;
-            mod.DownloadSha256 ??= asset.Sha256;
-            mod.PackageVersion = asset.Tag;
-            if (mod.Version.Length == 0)
-            {
-                mod.Version = asset.Tag.TrimStart('v', 'V');
-            }
-            else if (mod.Kind != ItemKind.Mod && AssetVersion.Behind(asset.AssetName, mod.Version) is { } published)
-            {
-                mod.Version = published; // the release of the listed version is not out yet: offer (and record) what the download holds
-            }
-        }
     }
 
     private async Task<(ModIndex?, string?)> FetchAsync(Uri url, CancellationToken ct)
@@ -317,7 +256,7 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
         }
     }
 
-    private void AddMods(ModIndex index, Uri indexUrl, LoadedIndex loaded, IndexCatalog catalog, Dictionary<string, CatalogMod> seen, List<CatalogMod> pending)
+    private void AddMods(ModIndex index, Uri indexUrl, LoadedIndex loaded, IndexCatalog catalog, Dictionary<string, CatalogMod> seen)
     {
         string label = string.IsNullOrWhiteSpace(loaded.Name) ? Describe(indexUrl) : loaded.Name;
         foreach (string field in CodeFields.Find(index.Extra))
@@ -351,22 +290,10 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
 
             IndexDownload? dl = HasSource(m.Download) ? m.Download : index.Download;
             Uri? download = null;
-            (string, string, bool)? github = null;
             if (loose.Count > 0)
             {
                 dl = new IndexDownload(); // no archive: the files are fetched one by one
                 download = loose[0].Url;
-            }
-            else if (dl is not null && !string.IsNullOrWhiteSpace(dl.Github))
-            {
-                if (!GitHubReleaseResolver.IsValidRepository(dl.Github.Trim()) || string.IsNullOrWhiteSpace(dl.Asset))
-                {
-                    catalog.Warnings.Add($"{label}: skipped '{m.Id}': download.github needs owner/repo and an asset name pattern");
-                    continue;
-                }
-
-                github = (dl.Github.Trim(), dl.Asset.Trim(), dl.Prerelease ?? false);
-                download = new Uri("https://api.github.com/repos/" + dl.Github.Trim() + "/releases"); // replaced when the release is looked up
             }
             else if (dl?.Url is null || !Uri.TryCreate(indexUrl, dl.Url.Trim(), out download) || !SourceUrl.IsAllowedDownload(download))
             {
@@ -401,7 +328,7 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
             var mod = new CatalogMod
             {
                 Id = m.Id!, Kind = kind, Path = path, Platforms = (m.Platforms ?? []).Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0).ToList(),
-                InstallTo = installTo, InstallFiles = files, LooseFiles = loose, Launch = launch, GithubSource = github,
+                InstallTo = installTo, InstallFiles = files, LooseFiles = loose, Launch = launch,
                 Name = m.Name?.Trim() ?? string.Empty, Version = m.Version?.Trim() ?? string.Empty,
                 Author = m.Author?.Trim() ?? string.Empty, Description = m.Description?.Trim() ?? string.Empty,
                 Tags = (m.Tags ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim().ToLower(CultureInfo.InvariantCulture)).Distinct().Take(12).ToList(),
@@ -418,10 +345,6 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
             seen[mod.Id] = mod;
             catalog.Mods.Add(mod);
             loaded.ModCount++;
-            if (github is not null)
-            {
-                pending.Add(mod);
-            }
         }
     }
 
@@ -462,7 +385,7 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
         return list;
     }
 
-    private static bool HasSource(IndexDownload? d) => d is not null && (!string.IsNullOrWhiteSpace(d.Url) || !string.IsNullOrWhiteSpace(d.Github));
+    private static bool HasSource(IndexDownload? d) => !string.IsNullOrWhiteSpace(d?.Url);
 
     /// <summary>An https URL, or a path inside the zip; anything else (http, drive letters, '..') is dropped.</summary>
     internal static CatalogImage? ParseImage(string? text)

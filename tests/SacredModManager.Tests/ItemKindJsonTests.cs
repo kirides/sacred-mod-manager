@@ -119,7 +119,7 @@ public class ItemKindJsonTests
                 "id": "sacred-bild", "kind": "plugin", "path": "", "platforms": ["win-x64", "win"],
                 "name": "Sacred-Bild", "version": "1.0", "requires": ["gear"],
                 "install": {"to": "", "files": ["ddraw.dll", {"from": "bin/x.dll", "to": "y.dll"}]},
-                "download": {"github": "o/r", "asset": "Bild-*.zip", "prerelease": true}
+                "download": {"url": "https://x/bild.zip"}
               }]
             }
             """);
@@ -131,10 +131,7 @@ public class ItemKindJsonTests
         Assert.Equal(2, m.Install.Files!.Count);
         Assert.Equal("y.dll", m.Install.Files[1].To);
         Assert.Null(m.Install.Launch);
-        Assert.Equal("o/r", m.Download!.Github);
-        Assert.Equal("Bild-*.zip", m.Download.Asset);
-        Assert.True(m.Download.Prerelease);
-        Assert.Null(m.Download.Url);
+        Assert.Equal("https://x/bild.zip", m.Download!.Url);
         Assert.Equal(["gear"], m.Requires);
     }
 
@@ -150,8 +147,6 @@ public class ItemKindJsonTests
         Assert.Equal("ClassEditor.exe", m.Install!.Launch);
         Assert.Null(m.Install.Files);
         Assert.Null(m.Path);
-        Assert.Null(m.Download!.Github);
-        Assert.Null(m.Download.Prerelease);
     }
 
     [Fact]

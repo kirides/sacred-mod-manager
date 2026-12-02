@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using SacredModManager.Core.Index;
 using SacredModManager.Core.Mods;
@@ -50,54 +51,60 @@ public sealed partial record BuildInfo(BuildKind Kind, string Version, string? S
 /// <summary>A newer version of the manager.</summary>
 public sealed record UpdateInfo(string Tag, string Title, Uri Url, DateTimeOffset? Published);
 
+/// <summary>What the nightly (or release) workflow writes about its newest build, after publishing it.</summary>
+public sealed class UpdateFile
+{
+    public string? Tag { get; set; }
+    public string? Title { get; set; }
+    public string? Url { get; set; }
+    public DateTimeOffset? Published { get; set; }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(UpdateFile))]
+internal sealed partial class UpdateJsonContext : JsonSerializerContext;
+
 /// <summary>
-/// Asks GitHub whether the manager has a newer version: a nightly build looks at the newest nightly (<c>nightly-&lt;sha7&gt;</c> pre-release), a release build
-/// at the newest published release. It only reads the list of releases; nothing is downloaded, the player opens the release page.
+/// Is there a newer version of the manager? Reads one small file from the repository's <c>update-info</c> branch over plain HTTPS (no GitHub API):
+/// <c>nightly.json</c> for a nightly build, <c>release.json</c> for a release build. Nothing is downloaded, the player opens the release page.
 /// </summary>
 public sealed class UpdateChecker(IFetcher fetcher)
 {
     public const string Repository = "kirides/sacred-mod-manager";
 
+    private const long MaxBytes = 64 * 1024;
+
+    public static Uri InfoUrl(string repository, BuildKind kind)
+        => new("https://raw.githubusercontent.com/" + repository + "/update-info/" + (kind == BuildKind.Nightly ? "nightly" : "release") + ".json");
+
     /// <summary>The newer version, or null (up to date, a development build, or nothing found).</summary>
     public async Task<UpdateInfo?> CheckAsync(BuildInfo current, string repository, CancellationToken ct)
     {
-        if (current.Kind == BuildKind.Development || !GitHubReleaseResolver.IsValidRepository(repository))
+        if (current.Kind == BuildKind.Development)
         {
             return null;
         }
 
-        byte[] bytes = await fetcher.GetBytesAsync(new Uri("https://api.github.com/repos/" + repository + "/releases?per_page=20"), GitHubReleaseResolver.MaxResponseBytes, ct).ConfigureAwait(false);
-        List<GitHubReleaseDto> releases;
+        byte[] bytes = await fetcher.GetBytesAsync(InfoUrl(repository, current.Kind), MaxBytes, ct).ConfigureAwait(false);
+        UpdateFile? info;
         try
         {
-            releases = JsonSerializer.Deserialize(bytes, GitHubJsonContext.Default.ListGitHubReleaseDto) ?? [];
+            info = JsonSerializer.Deserialize(bytes, UpdateJsonContext.Default.UpdateFile);
         }
         catch (JsonException)
         {
             return null;
         }
 
-        // GitHub's list is not reliably newest first (it follows the date of the tagged commit): the newest by publication date decides
-        foreach (GitHubReleaseDto r in releases.Where(r => !r.Draft && !string.IsNullOrEmpty(r.TagName)).OrderByDescending(r => r.PublishedAt ?? DateTimeOffset.MinValue))
+        if (info?.Tag is not { Length: > 0 } tag || !Uri.TryCreate(info.Url, UriKind.Absolute, out Uri? url) || url.Scheme != Uri.UriSchemeHttps)
         {
-            string tag = r.TagName!;
-            bool nightly = tag.StartsWith("nightly-", StringComparison.OrdinalIgnoreCase);
-            if (current.Kind == BuildKind.Nightly ? !nightly : r.Prerelease || nightly)
-            {
-                continue;
-            }
-
-            if (!Uri.TryCreate(r.HtmlUrl, UriKind.Absolute, out Uri? url) || url.Scheme != Uri.UriSchemeHttps)
-            {
-                continue;
-            }
-
-            bool newer = current.Kind == BuildKind.Nightly ? IsNewerNightly(current, tag, r.PublishedAt) : VersionCompare.IsNewer(tag.TrimStart('v', 'V'), current.Version);
-            // the newest release of the right kind decides
-            return newer ? new UpdateInfo(tag, string.IsNullOrWhiteSpace(r.Name) ? tag : r.Name!, url, r.PublishedAt) : null;
+            return null;
         }
 
-        return null;
+        bool newer = current.Kind == BuildKind.Nightly
+            ? tag.StartsWith("nightly-", StringComparison.OrdinalIgnoreCase) && IsNewerNightly(current, tag, info.Published)
+            : VersionCompare.IsNewer(tag.TrimStart('v', 'V'), current.Version);
+        return newer ? new UpdateInfo(tag, string.IsNullOrWhiteSpace(info.Title) ? tag : info.Title, url, info.Published) : null;
     }
 
     private static bool IsNewerNightly(BuildInfo current, string tag, DateTimeOffset? published)
