@@ -6,7 +6,7 @@ using SacredModManager.Features.Shell;
 
 namespace SacredModManager.Features.BugReport;
 
-/// <summary>The "Report a bug" window: the player picks the program and the play mode, says what went wrong, and gets a markdown file (or the text) to post.</summary>
+/// <summary>The "Report a bug" window: the player picks the program and the play mode, says what went wrong, and gets a zip (report, logs, crash dumps) or the report's text to post.</summary>
 public sealed partial class BugReportViewModel(MainWindowViewModel app) : ObservableObject
 {
     private int _building;
@@ -86,8 +86,8 @@ public sealed partial class BugReportViewModel(MainWindowViewModel app) : Observ
     [RelayCommand]
     private void Close() => IsOpen = false;
 
-    /// <summary>The report as markdown (built off the UI thread: it hashes files).</summary>
-    private async Task<string?> BuildAsync()
+    /// <summary>The report as markdown (built off the UI thread: it hashes files); with <paramref name="zipPath"/> the zip is written there too.</summary>
+    private async Task<string?> BuildAsync(string? zipPath = null)
     {
         if (!CanCreate || SelectedExecutable is null || Interlocked.Exchange(ref _building, 1) == 1)
         {
@@ -107,7 +107,7 @@ public sealed partial class BugReportViewModel(MainWindowViewModel app) : Observ
                 Items = app.InstalledSnapshot,
                 LoadOrder = app.LoadOrderSnapshot,
             };
-            return await Task.Run(() => Core.App.BugReport.Build(input));
+            return await Task.Run(() => zipPath is null ? Core.App.BugReport.Build(input) : Core.App.BugReport.WriteZip(input, zipPath));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -127,34 +127,30 @@ public sealed partial class BugReportViewModel(MainWindowViewModel app) : Observ
         if (await BuildAsync() is { } text)
         {
             Preview = text;
-            Message = "This is exactly what the report contains. Read it before you post it.";
+            Message = "This is the report. The saved zip also holds the files it lists. Read it before you post it.";
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanCreate))]
     private async Task SaveAsync()
     {
-        if (app.PickSaveFile is null || await BuildAsync() is not { } text)
+        if (app.PickSaveFile is null)
         {
             return;
         }
 
-        Preview = text;
-        string? path = await app.PickSaveFile("Save the bug report", "sacred-bug-report-" + DateTime.Now.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture) + ".md");
+        string? path = await app.PickSaveFile("Save the bug report", "sacred-bug-report-" + DateTime.Now.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture) + ".zip");
         if (path is null)
         {
             return;
         }
 
-        try
+        Message = string.Empty;
+        if (await BuildAsync(path) is { } text)
         {
-            await File.WriteAllTextAsync(path, text, new System.Text.UTF8Encoding(false));
-            Message = "Saved " + path + ". Attach the file on GitHub or Discord, or paste its text.";
+            Preview = text;
+            Message = "Saved " + path + ". Attach the zip on GitHub or Discord.";
             app.SetStatus("Bug report saved.");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Message = "The file could not be saved: " + ex.Message;
         }
     }
 
@@ -168,6 +164,6 @@ public sealed partial class BugReportViewModel(MainWindowViewModel app) : Observ
 
         Preview = text;
         await app.CopyTextAsync(text, "Bug report copied. Paste it into GitHub or Discord.");
-        Message = "Copied to the clipboard. Discord shortens long messages: attach the saved file there instead.";
+        Message = "Copied to the clipboard. The logs and crash dumps are only in the saved zip.";
     }
 }

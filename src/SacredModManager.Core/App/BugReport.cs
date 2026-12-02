@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -112,7 +113,7 @@ public static partial class BugReport
         AppendMods(sb, input);
         AppendSystem(sb, input.Machine ?? SystemInfo.Read());
         AppendSettings(sb, input.GameFolder);
-        AppendLogs(sb, input.GameFolder);
+        AppendAttachments(sb, input.GameFolder);
         return sb.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
@@ -371,10 +372,123 @@ public static partial class BugReport
 
     private static string Gb(long bytes) => (bytes / 1073741824.0).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
 
-    private const int LogLines = 400;
+    // ---- attachments --------------------------------------------------------------------------------------------
 
-    /// <summary>The end of SacredBild.log and SacredGear.log (the newest run), with paths, names, addresses and keys replaced.</summary>
-    private static void AppendLogs(StringBuilder sb, string gameFolder)
+    /// <summary>What goes into the zip besides the report: every log of Sacred-Bild and Sacred Gear (this run and the earlier ones) and the crash dumps they name.</summary>
+    public static (IReadOnlyList<string> Logs, IReadOnlyList<string> Dumps) Attachments(string gameFolder)
+    {
+        if (!Directory.Exists(gameFolder))
+        {
+            return ([], []);
+        }
+
+        // SacredBild.log, SacredBild.prev.log, SacredBild.prev2.log, SacredBild-server.log, SacredGear-blocked.log, ...
+        List<string> logs = Directory.EnumerateFiles(gameFolder, "*.log", SearchOption.TopDirectoryOnly)
+            .Where(f => LogName().IsMatch(Path.GetFileName(f)))
+            .Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+        var dumps = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string log in logs)
+        {
+            try
+            {
+                foreach (string line in ReadShared(log))
+                {
+                    foreach (Match m in DumpName().Matches(line))
+                    {
+                        // only the file name counts, and only in the game folder: a log line cannot pull in a file from elsewhere
+                        string path = Path.Combine(gameFolder, m.Value);
+                        if (File.Exists(path))
+                        {
+                            dumps.Add(path);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return (logs, dumps.ToList());
+    }
+
+    [GeneratedRegex(@"^Sacred(Bild|Gear)[\w.-]*\.log$", RegexOptions.IgnoreCase)]
+    private static partial Regex LogName();
+
+    // "SacredBild-crash-20261202-181500.dmp" at the end of a path; the "-*.dmp" of the start-up line does not match
+    [GeneratedRegex(@"Sacred[\w-]*-\d{8}-\d{6}\.dmp", RegexOptions.IgnoreCase)]
+    private static partial Regex DumpName();
+
+    /// <summary>The lines of a log; the game may be running and writing it.</summary>
+    private static IEnumerable<string> ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            yield return line;
+        }
+    }
+
+    /// <summary>
+    /// Writes the report as a zip: <c>report.md</c>, <c>logs/</c> (complete, with paths, names, addresses and keys replaced) and <c>dumps/</c>
+    /// (the crash dumps as they are: memory cannot be filtered).
+    /// </summary>
+    public static string WriteZip(BugReportInput input, string zipPath)
+    {
+        string report = Build(input);
+        (IReadOnlyList<string> logs, IReadOnlyList<string> dumps) = Attachments(input.GameFolder);
+        List<(string, string)> literals = Secrets(input.GameFolder);
+        var utf8 = new UTF8Encoding(false);
+
+        using FileStream file = File.Create(zipPath);
+        using var zip = new ZipArchive(file, ZipArchiveMode.Create);
+        using (var writer = new StreamWriter(zip.CreateEntry("report.md").Open(), utf8))
+        {
+            writer.Write(report);
+        }
+
+        foreach (string log in logs)
+        {
+            using var writer = new StreamWriter(zip.CreateEntry("logs/" + Path.GetFileName(log)).Open(), utf8);
+            try
+            {
+                foreach (string line in ReadShared(log))
+                {
+                    writer.Write(SettingsPrivacy.RedactText(line, literals));
+                    writer.Write('\n');
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                writer.Write("(this log could not be read completely)\n");
+            }
+        }
+
+        foreach (string dump in dumps)
+        {
+            FileStream source;
+            try
+            {
+                source = new FileStream(dump, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            using (source)
+            using (Stream target = zip.CreateEntry("dumps/" + Path.GetFileName(dump)).Open())
+            {
+                source.CopyTo(target);
+            }
+        }
+
+        return report;
+    }
+
+    private static List<(string, string)> Secrets(string gameFolder)
     {
         var literals = new List<(string, string)> { (gameFolder.TrimEnd('\\', '/'), "<game>") };
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -385,41 +499,22 @@ public static partial class BugReport
 
         literals.Add((Environment.UserName, "<user>"));
         literals.Add((Environment.MachineName, "<pc>"));
-        foreach (string name in new[] { "SacredBild.log", "SacredGear.log" })
+        return literals;
+    }
+
+    private static void AppendAttachments(StringBuilder sb, string gameFolder)
+    {
+        (IReadOnlyList<string> logs, IReadOnlyList<string> dumps) = Attachments(gameFolder);
+        sb.Append("## Attached files\n\nIn the zip next to this report:\n\n");
+        if (logs.Count + dumps.Count == 0)
         {
-            string path = Path.Combine(gameFolder, name);
-            if (!File.Exists(path))
-            {
-                continue;
-            }
+            sb.Append("_No logs or crash dumps were found._\n");
+            return;
+        }
 
-            string[] lines;
-            try
-            {
-                // the game may be running and writing the log
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var reader = new StreamReader(stream);
-                lines = reader.ReadToEnd().Split('\n');
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            List<string> kept = [.. lines.Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0)];
-            int skipped = Math.Max(0, kept.Count - LogLines);
-            sb.Append("<details><summary>").Append(name).Append(" (").Append((kept.Count - skipped).ToString(CultureInfo.InvariantCulture)).Append(" lines)</summary>\n\n````text\n");
-            if (skipped > 0)
-            {
-                sb.Append("... ").Append(skipped.ToString(CultureInfo.InvariantCulture)).Append(" earlier lines left out ...\n");
-            }
-
-            foreach (string line in kept.Skip(skipped))
-            {
-                sb.Append(SettingsPrivacy.RedactText(line, literals).Replace("````", "'''", StringComparison.Ordinal)).Append('\n');
-            }
-
-            sb.Append("````\n</details>\n\n");
+        foreach ((string folder, string path) in logs.Select(l => ("logs/", l)).Concat(dumps.Select(d => ("dumps/", d))))
+        {
+            sb.Append("- `").Append(folder).Append(Path.GetFileName(path)).Append("`\n");
         }
     }
 
