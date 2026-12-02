@@ -182,8 +182,8 @@ public sealed partial class MainWindow : Window
         {
             Title = title,
             SuggestedFileName = suggestedName,
-            DefaultExtension = "md",
-            FileTypeChoices = [new FilePickerFileType("Markdown") { Patterns = ["*.md"] }],
+            DefaultExtension = "zip",
+            FileTypeChoices = [new FilePickerFileType("Zip archive") { Patterns = ["*.zip"] }],
         });
         return file?.TryGetLocalPath();
     }

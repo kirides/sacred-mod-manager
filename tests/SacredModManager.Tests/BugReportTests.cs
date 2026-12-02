@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Xunit;
 using System.Security.Cryptography;
 using SacredModManager.Core.App;
@@ -116,7 +117,7 @@ public class BugReportTests
     }
 
     [Fact]
-    public void ReportHasSystemInformationAndRedactedLogs()
+    public void ReportHasSystemInformationAndTheZipRedactedLogs()
     {
         using var dir = new TempDir();
         string game = dir.Combine("game");
@@ -132,14 +133,27 @@ public class BugReportTests
         Assert.Contains("| GPU | Test GPU |", md);
         Assert.Contains("| GPU driver | 1.2.3 (2026-01-01) |", md);
         Assert.Contains("| GPU VRAM | 8.0 GB dedicated, 7.0 GB available to applications now |", md);
-        Assert.Contains("SacredBild.log (3 lines)", md);
-        Assert.Contains("start <game>", md);
-        Assert.Contains("relay <ip> and <host> and <url> key <key>", md);
-        Assert.Contains(@"Class::Add fine C:\Users\<user>\x", md);
-        Assert.Contains("gear line", md);
+        Assert.DoesNotContain("relay", md); // no log text in the report itself
+        Assert.Contains("- `logs/SacredBild.log`", md);
         Assert.DoesNotContain(game, md);
-        Assert.DoesNotContain("192.168.1.20", md);
-        Assert.DoesNotContain("someone", md);
+
+        File.WriteAllText(Path.Combine(game, "SacredBild.prev.log"), "CRASH: exception c0000005; dump written to " + game + @"\SacredBild-crash-20261202-181500.dmp" + "\nother C:\\x\\SacredBild-crash-20260101-000000.dmp\n");
+        File.WriteAllBytes(Path.Combine(game, "SacredBild-crash-20261202-181500.dmp"), [9, 8, 7]);
+        File.WriteAllBytes(Path.Combine(game, "SacredBild-crash-20261001-000000.dmp"), [1]); // no log names it
+        string path = dir.Combine("report.zip");
+        BugReport.WriteZip(new BugReportInput { GameFolder = game, Executable = "Sacred.exe", Mode = PlayMode.Singleplayer, ManagerVersion = "t", Items = [], Machine = machine }, path);
+
+        using ZipArchive zip = ZipFile.OpenRead(path);
+        Assert.Equal(["dumps/SacredBild-crash-20261202-181500.dmp", "logs/SacredBild.log", "logs/SacredBild.prev.log", "logs/SacredGear.log", "report.md"],
+            zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+        using var reader = new StreamReader(zip.GetEntry("logs/SacredBild.log")!.Open());
+        string log = reader.ReadToEnd();
+        Assert.Contains("start <game>", log);
+        Assert.Contains("relay <ip> and <host> and <url> key <key>", log);
+        Assert.Contains(@"Class::Add fine C:\Users\<user>\x", log);
+        Assert.DoesNotContain("192.168.1.20", log);
+        Assert.DoesNotContain("someone", log);
+        Assert.Equal(3, zip.GetEntry("dumps/SacredBild-crash-20261202-181500.dmp")!.Length);
     }
 
     [Fact]
