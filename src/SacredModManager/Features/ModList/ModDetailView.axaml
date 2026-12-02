@@ -118,6 +118,26 @@
         <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconHistory}" /><TextBlock Text="{Binding HistoryHeader}" /></StackPanel>
       </Button>
 
+      <Border Classes="banner info" IsVisible="{Binding IsHeld}">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{Binding HeldText}" TextWrapping="Wrap" />
+          <Button Content="Resume updates" Command="{Binding ResumeUpdatesCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Expander IsVisible="{Binding HasOlderVersions}" Header="Install an older version" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <ItemsControl ItemsSource="{Binding OlderVersions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="modlist:OlderVersionViewModel">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Install" Command="{Binding Install}" AutomationProperties.Name="{Binding Label, StringFormat='Install {0}'}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Expander>
+
       <StackPanel Spacing="6" IsVisible="{Binding HasRequirements}">
         <TextBlock Text="Needs" Classes="h2" />
         <ItemsControl ItemsSource="{Binding Requirements}">

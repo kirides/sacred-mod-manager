@@ -48,6 +48,9 @@ public sealed class AppSettings
     /// <summary>Extra ways to start Sacred (the same Sacred.exe, other command-line arguments). The plain start is always there and is not listed.</summary>
     public List<GameLauncher> Launchers { get; set; } = [];
 
+    /// <summary>Items the player installed in an older version on purpose: id to that version. While it is what is installed, no update is offered.</summary>
+    public Dictionary<string, string> HeldVersions { get; set; } = new(StringComparer.Ordinal);
+
     /// <summary>The name of the launcher the main part of the Start button uses; empty: the plain start.</summary>
     public string LastLauncher { get; set; } = string.Empty;
 }
@@ -78,6 +81,7 @@ public static class SettingsFile
                     s.Sources = (s.Sources ?? [.. AppSettings.DefaultSources]).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                     s.Launchers = (s.Launchers ?? []).Where(l => l is not null && !string.IsNullOrWhiteSpace(l.Name)).DistinctBy(l => l.Name.Trim(), StringComparer.OrdinalIgnoreCase).ToList();
                     s.LastLauncher ??= string.Empty;
+                    s.HeldVersions ??= new(StringComparer.Ordinal);
                     if (s.SacredBildSourceOffered != true)
                     {
                         // a settings file from before Sacred-Bild was a default: offer it once

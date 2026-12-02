@@ -216,3 +216,14 @@ jobs:
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$SHA" --prerelease --latest=false \
             --title "$TITLE" --notes-file notes.md
+
+          # The running manager learns about this build from update-info/nightly.json (plain raw HTTP, no API). Written after the release exists.
+          jq -n --arg tag "$TAG" --arg title "$TITLE" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" --arg published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{tag: $tag, title: $title, url: $url, published: $published}' > "$RUNNER_TEMP/nightly.json"
+          git clone -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" info
+          cd info
+          git switch -q update-info 2>/dev/null || { git switch -q --orphan update-info; git rm -rqf . 2>/dev/null || true; }
+          cp "$RUNNER_TEMP/nightly.json" nightly.json
+          git add nightly.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "nightly.json -> $TAG"
+          git push -q origin update-info
