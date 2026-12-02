@@ -1,3 +1,7 @@
+## 2026-12-02 (d4a3c49)
+
+- Improved: The bug report is saved as a zip with the full Sacred-Bild and Sacred Gear logs, earlier runs included, and the crash dumps they name. The report text no longer contains the logs.
+
 ## 2026-12-02 (4c923d3)
 
 - Fixed: The bug report takes the Sacred-Bild and Sacred Gear versions from the DLLs themselves, and names a version file or record that disagrees.
