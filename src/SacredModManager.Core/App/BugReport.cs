@@ -137,13 +137,26 @@ public static partial class BugReport
             sb.Append("| SHA-256 | (the file is not there) |\n");
         }
 
-        sb.Append("| Sacred-Bild | ").Append(Cell(VersionOf(input, "sacred-bild", "SacredBild_version.txt"))).Append(" |\n");
-        sb.Append("| Sacred Gear | ").Append(Cell(VersionOf(input, "sacred-gear", "SacredGear_version.txt"))).Append(" |\n\n");
+        sb.Append("| Sacred-Bild | ").Append(Cell(VersionOf(input, "sacred-bild", "SacredBild_version.txt", "ddraw.dll", "SacredBild"))).Append(" |\n");
+        sb.Append("| Sacred Gear | ").Append(Cell(VersionOf(input, "sacred-gear", "SacredGear_version.txt", "SacredGear.dll", "Sacred Gear"))).Append(" |\n\n");
     }
 
-    /// <summary>The version a plugin's own version file tells, else the one the manager installed, else "not installed".</summary>
-    private static string VersionOf(BugReportInput input, string pluginId, string versionFile)
+    /// <summary>The version of a plugin as the DLL, its version file and the manager's record tell it.</summary>
+    private static string VersionOf(BugReportInput input, string pluginId, string versionFile, string dll, string product)
     {
+        string? fromDll = null;
+        string dllPath = Path.Combine(input.GameFolder, dll);
+        if (File.Exists(dllPath) && VersionResource(dllPath) is { } info && !string.IsNullOrWhiteSpace(info.FileVersion))
+        {
+            // another ddraw.dll (a wrapper) must not pass for Sacred-Bild
+            if (!string.Equals(info.ProductName?.Trim(), product, StringComparison.OrdinalIgnoreCase))
+            {
+                return dll + " is not " + product + " (" + (info.ProductName?.Trim() is { Length: > 0 } other ? other : "unnamed") + " " + info.FileVersion.Trim() + ")";
+            }
+
+            fromDll = info.FileVersion.Trim();
+        }
+
         string? fromFile = null;
         try
         {
@@ -159,12 +172,35 @@ public static partial class BugReport
 
         InstalledMod? plugin = input.Items.FirstOrDefault(i => i.Kind == ItemKind.Plugin && string.Equals(i.Id, pluginId, StringComparison.OrdinalIgnoreCase));
         string managed = plugin?.Version ?? string.Empty;
-        if (!string.IsNullOrEmpty(fromFile))
+        return DescribeVersion(dll, fromDll, fromFile, managed);
+    }
+
+    /// <summary>The DLL's own version counts (then the version file, then the manager's record); every source that disagrees with it is named.</summary>
+    public static string DescribeVersion(string dll, string? fromDll, string? fromFile, string? managed)
+    {
+        string? shown = new[] { fromDll, fromFile, managed }.FirstOrDefault(v => !string.IsNullOrEmpty(v));
+        if (shown is null)
         {
-            return managed.Length > 0 && managed != fromFile ? fromFile + " (manager installed " + managed + ")" : fromFile;
+            return "not found";
         }
 
-        return managed.Length > 0 ? managed : "not found";
+        var notes = new List<string>();
+        if (!string.IsNullOrEmpty(fromFile) && fromFile != shown)
+        {
+            notes.Add("version file says " + fromFile);
+        }
+
+        if (!string.IsNullOrEmpty(managed) && managed != shown)
+        {
+            notes.Add("manager installed " + managed);
+        }
+
+        if (notes.Count > 0 && !string.IsNullOrEmpty(fromDll))
+        {
+            notes.Insert(0, "from " + dll);
+        }
+
+        return notes.Count > 0 ? shown + " (" + string.Join("; ", notes) + ")" : shown;
     }
 
     private static void AppendMods(StringBuilder sb, BugReportInput input)
@@ -473,11 +509,13 @@ public static partial class BugReport
     }
 
     private static string? FileVersion(string path)
+        => VersionResource(path)?.FileVersion is { } v && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+
+    private static System.Diagnostics.FileVersionInfo? VersionResource(string path)
     {
         try
         {
-            string? v = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion;
-            return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+            return System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
