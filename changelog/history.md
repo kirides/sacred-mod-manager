@@ -1,3 +1,9 @@
+## 2026-12-02 (76ced30)
+
+- New: Mod details let you install an older version. It is kept until you press Resume updates.
+- Improved: Downloads and the update check no longer use the GitHub API, so its rate limit no longer applies.
+- Changed: Sources that use "download.github" are no longer supported.
+
 ## 2026-12-02 (d6527ac)
 
 - Fixed: A plugin or tool installed just after a new version was announced could be shown as up to date while the previous version was installed. Such installs now offer the update again.
