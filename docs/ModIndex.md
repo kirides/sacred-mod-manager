@@ -57,6 +57,18 @@ needed when `mods` is present, unless every mod carries its own `download`.
 | `defaultEnabled` | boolean | no | `false` when `mod.lua` says `enabled = false`; leave out otherwise |
 | `download` | object | no | `{ "url": ..., "version": ..., "sha256": ... }`: overrides the index's `download` for this mod |
 
+### Older versions
+
+An entry may list earlier releases in `versions`, newest first. The manager offers them under *Install an older version* in the item's details; one installed that way is kept (no update is offered) until the player chooses *Resume updates*.
+
+```json
+"versions": [
+  { "version": "0.2.3", "download": { "url": "https://github.com/<owner>/<repo>/releases/download/<tag>/mods.zip", "sha256": "<hex>", "version": "<tag>" } }
+]
+```
+
+Each needs `version` and `download.url` (an exact release asset, not a "latest" address). `path` and `requires` may be given when they differed then; left out, they are as in the entry. At most 50 are read. Installing an older version overwrites the files it ships and deletes none, so a file added by a newer version stays.
+
 ## Kinds: mods, plugins and tools
 
 An entry is a **mod** unless it says otherwise. `kind` makes an index able to offer the other things a player needs around the game, and the manager

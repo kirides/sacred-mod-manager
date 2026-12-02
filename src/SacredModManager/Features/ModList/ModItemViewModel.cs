@@ -21,10 +21,19 @@ public interface IModActions
     void OpenFolder(ModItemViewModel item);
     void OpenGallery(ModItemViewModel item);
     Task ShowHistoryAsync(ModItemViewModel item);
+    Task InstallVersionAsync(ModItemViewModel item, CatalogRelease release);
+    void ResumeUpdates(ModItemViewModel item);
+    bool IsHeld(string id, string installedVersion);
     void LaunchTool(ModItemViewModel item);
     Task CopyLinkAsync(ModItemViewModel item);
     Task MoveAsync(ModItemViewModel item, int delta);
     Task MoveToAsync(ModItemViewModel item, int index);
+}
+
+/// <summary>A row of "Older versions": the version and the button that installs it.</summary>
+public sealed record OlderVersionViewModel(string Version, IAsyncRelayCommand Install)
+{
+    public string Label => "v" + Version;
 }
 
 /// <summary>One mod as the player sees it: what is installed and what the sources offer, merged by id.</summary>
@@ -345,6 +354,19 @@ public sealed partial class ModItemViewModel : ObservableObject
     [RelayCommand]
     private void OpenGallery() => _actions.OpenGallery(this);
 
+    /// <summary>Earlier versions the source still offers (without the installed one).</summary>
+    public IReadOnlyList<OlderVersionViewModel> OlderVersions { get; private set; } = [];
+
+    public bool HasOlderVersions => OlderVersions.Count > 0;
+
+    /// <summary>An older version was chosen on purpose, so the newer one is not offered as an update.</summary>
+    public bool IsHeld { get; private set; }
+
+    public string HeldText { get; private set; } = string.Empty;
+
+    [RelayCommand]
+    private void ResumeUpdates() => _actions.ResumeUpdates(this);
+
     [RelayCommand]
     private Task ShowHistory() => _actions.ShowHistoryAsync(this);
 
@@ -386,7 +408,18 @@ public sealed partial class ModItemViewModel : ObservableObject
         Description = m?.Description is { Length: > 0 } d ? d : catalog?.Description ?? string.Empty;
         AvailableVersion = catalog?.Version ?? string.Empty;
         Version = installed is not null ? installed.Version : AvailableVersion;
-        UpdateAvailable = installed is not null && catalog is not null && VersionCompare.IsNewer(catalog.Version, installed.Version);
+        bool newer = installed is not null && catalog is not null && VersionCompare.IsNewer(catalog.Version, installed.Version);
+        IsHeld = newer && _actions.IsHeld(Id, installed!.Version);
+        UpdateAvailable = newer && !IsHeld;
+        OlderVersions = (catalog?.Releases ?? [])
+            .Where(r => installed is null || VersionCompare.Compare(r.Version, installed.Version) != 0)
+            .Select(r => new OlderVersionViewModel(r.Version, new AsyncRelayCommand(() => _actions.InstallVersionAsync(this, r))))
+            .ToList();
+        HeldText = IsHeld ? "Kept at " + installed!.Version + ". " + catalog!.Version + " is available." : string.Empty;
+        OnPropertyChanged(nameof(IsHeld));
+        OnPropertyChanged(nameof(HeldText));
+        OnPropertyChanged(nameof(OlderVersions));
+        OnPropertyChanged(nameof(HasOlderVersions));
         SourceName = catalog?.IndexName ?? string.Empty;
         Tags = catalog?.Tags ?? [];
         TagsText = string.Join(", ", Tags);

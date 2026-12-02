@@ -1313,6 +1313,40 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
         }
     }
 
+    public bool IsHeld(string id, string installedVersion) => Settings.HeldVersions.GetValueOrDefault(id) == installedVersion;
+
+    public void ResumeUpdates(ModItemViewModel item)
+    {
+        Settings.HeldVersions.Remove(item.Id);
+        SaveSettings();
+        _ = ReloadInstalledAsync();
+    }
+
+    /// <summary>Installs an earlier release of an item and keeps it there: no update is offered for it until the player resumes updates.</summary>
+    public async Task InstallVersionAsync(ModItemViewModel item, CatalogRelease release)
+    {
+        if (item.Catalog is not { } mod || !await EnsureGameClosedAsync())
+        {
+            return;
+        }
+
+        // what is installed and needs a newer version of this one than the player is about to get
+        List<string> needNewer = AllItems.Where(i => i.IsInstalled && i.Catalog?.MinVersions.GetValueOrDefault(item.Id) is { } min && !ModRequirement.IsMet(min, release.Version))
+            .Select(i => i.Name + " needs " + item.Catalog!.DisplayName + " " + i.Catalog!.MinVersions[item.Id] + " or newer").ToList();
+        DialogResult answer = await Dialog.ShowAsync("Install " + item.Name + " " + release.Version + "?",
+            "This replaces the current version, and updates are not offered for it until you resume them." + (needNewer.Count > 0 ? " Some installed items may stop working:" : string.Empty),
+            "Install", "Cancel", lines: needNewer);
+        if (!answer.Primary)
+        {
+            return;
+        }
+
+        // held before the install, so the list is right when it reloads; it only counts while this version is the installed one
+        Settings.HeldVersions[item.Id] = release.Version;
+        SaveSettings();
+        await InstallManyAsync([mod.At(release)], "Install " + item.Name + " " + release.Version);
+    }
+
     public Task ShowHistoryAsync(ModItemViewModel item)
         => item.HasHistory ? Dialog.ShowAsync(item.Name + " – version history", string.Empty, "Close", markdown: item.HistoryText, wide: true) : Task.CompletedTask;
 

@@ -18,7 +18,7 @@ public sealed class CatalogMod
     public ItemKind Kind { get; init; } = ItemKind.Mod;
 
     /// <summary>Folder inside the zip, forward slashes, no leading or trailing slash. Empty for a plugin or tool at the zip's root.</summary>
-    public required string Path { get; init; }
+    public string Path { get; internal set; } = string.Empty;
 
     public IReadOnlyList<string> Platforms { get; init; } = [];
 
@@ -42,13 +42,13 @@ public sealed class CatalogMod
     public string Author { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
     public IReadOnlyList<string> Tags { get; init; } = [];
-    public IReadOnlyList<string> Requires { get; init; } = [];
+    public IReadOnlyList<string> Requires { get; internal set; } = [];
 
     /// <summary>Minimum versions of required items (<c>"id&gt;=1.2.0"</c> in <c>requires</c>); an id without an entry has no minimum.</summary>
-    public IReadOnlyDictionary<string, string> MinVersions { get; init; } = new Dictionary<string, string>(0);
+    public IReadOnlyDictionary<string, string> MinVersions { get; internal set; } = new Dictionary<string, string>(0);
 
     /// <summary>Ids of items this one works best with (<c>recommended</c>): offered when the player installs it, never installed on their own. Items it already requires are not listed.</summary>
-    public IReadOnlyList<string> Recommended { get; init; } = [];
+    public IReadOnlyList<string> Recommended { get; internal set; } = [];
 
     /// <summary>Minimum versions of recommended items (<c>"id&gt;=1.2.0"</c>).</summary>
     public IReadOnlyDictionary<string, string> RecommendedMinVersions { get; init; } = new Dictionary<string, string>(0);
@@ -86,12 +86,35 @@ public sealed class CatalogMod
 
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Id : Name;
 
+    /// <summary>Earlier releases the index still offers, newest first.</summary>
+    public IReadOnlyList<CatalogRelease> Releases { get; internal set; } = [];
+
+    /// <summary>This entry as it was in an earlier release: same item, that release's version, archive and requirements.</summary>
+    public CatalogMod At(CatalogRelease release)
+    {
+        var copy = (CatalogMod)MemberwiseClone();
+        copy.Version = copy.PackageVersion = release.Version;
+        copy.Path = release.Path;
+        copy.Requires = release.Requires;
+        copy.MinVersions = release.MinVersions;
+        copy.DownloadUrl = release.DownloadUrl;
+        copy.DownloadSha256 = release.DownloadSha256;
+        copy.DownloadInner = release.DownloadInner;
+        copy.Recommended = [];
+        copy.Releases = [];
+        return copy;
+    }
+
     /// <summary>"Mod", "Plugin" or "Tool".</summary>
     public string KindLabel() => ItemKinds.Singular(Kind);
 
     /// <summary>The folder name the mod gets in <c>mods\</c>: the last part of its path in the zip.</summary>
     public string FolderName => Path[(Path.LastIndexOf('/') + 1)..];
 }
+
+/// <summary>An earlier release of an item (see <see cref="IndexRelease"/>).</summary>
+public sealed record CatalogRelease(string Version, string Path, IReadOnlyList<string> Requires, IReadOnlyDictionary<string, string> MinVersions,
+    Uri DownloadUrl, string? DownloadSha256, string? DownloadInner);
 
 /// <summary>One index that was read (or failed) while loading.</summary>
 public sealed class LoadedIndex
@@ -387,6 +410,11 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
                 DownloadUrl = download!, DownloadSha256 = dl!.Sha256?.Trim().ToLowerInvariant(), PackageVersion = dl.Version?.Trim() ?? string.Empty,
                 IndexUrl = indexUrl, IndexName = label, DownloadInner = CleanPath(dl.Inner),
             };
+            if (loose.Count == 0)
+            {
+                mod.Releases = ParseReleases(m, mod, indexUrl, label, catalog);
+            }
+
             seen[mod.Id] = mod;
             catalog.Mods.Add(mod);
             loaded.ModCount++;
@@ -395,6 +423,43 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
                 pending.Add(mod);
             }
         }
+    }
+
+    /// <summary>The most earlier releases read for one entry.</summary>
+    public const int MaxReleasesPerMod = 50;
+
+    /// <summary>The usable <c>versions</c> of an entry: each needs a version and an https (or relative) archive address.</summary>
+    private static List<CatalogRelease> ParseReleases(IndexMod m, CatalogMod mod, Uri indexUrl, string label, IndexCatalog catalog)
+    {
+        var list = new List<CatalogRelease>();
+        foreach (IndexRelease r in (m.Versions ?? []).Take(MaxReleasesPerMod))
+        {
+            string? version = r?.Version?.Trim();
+            string? path = r?.Path is null ? mod.Path : CleanPath(r.Path);
+            if (string.IsNullOrEmpty(version) || path is null || r!.Download?.Url is not { } url
+                || !Uri.TryCreate(indexUrl, url.Trim(), out Uri? download) || !SourceUrl.IsAllowedDownload(download))
+            {
+                catalog.Warnings.Add($"{label}: '{mod.Id}': an older version without a usable version, path or download is ignored");
+                continue;
+            }
+
+            IReadOnlyList<string> requires = mod.Requires;
+            IReadOnlyDictionary<string, string> mins = mod.MinVersions;
+            if (r.Requires is not null)
+            {
+                (List<string> ids, Dictionary<string, string> min) = ParseRequirements(r.Requires, "requirement", label, mod.Id, catalog);
+                if (mod.Kind == ItemKind.Mod && mod.Id != GearPluginId && !ids.Contains(GearPluginId))
+                {
+                    ids.Add(GearPluginId);
+                }
+
+                (requires, mins) = (ids, min);
+            }
+
+            list.Add(new CatalogRelease(version, path, requires, mins, download, r.Download.Sha256?.Trim().ToLowerInvariant(), CleanPath(r.Download.Inner)));
+        }
+
+        return list;
     }
 
     private static bool HasSource(IndexDownload? d) => d is not null && (!string.IsNullOrWhiteSpace(d.Url) || !string.IsNullOrWhiteSpace(d.Github));

@@ -233,9 +233,21 @@ public sealed class IndexMod
     /// <summary>Overrides the index's download for this mod.</summary>
     public IndexDownload? Download { get; set; }
 
+    /// <summary>Earlier releases of this entry the player can still install, newest first.</summary>
+    public List<IndexRelease>? Versions { get; set; }
+
     /// <summary>Fields this version does not know. Never acted on; only looked at to warn about ones that sound like "run something" (see <see cref="CodeFields"/>).</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>An earlier release of an entry: its version and the exact archive that holds it. What it leaves out is as in the entry.</summary>
+public sealed class IndexRelease
+{
+    public string? Version { get; set; }
+    public string? Path { get; set; }
+    public List<string>? Requires { get; set; }
+    public IndexDownload? Download { get; set; }
 }
 
 /// <summary>A reference to another index (absolute URL, or relative to the URL of the index that lists it).</summary>
