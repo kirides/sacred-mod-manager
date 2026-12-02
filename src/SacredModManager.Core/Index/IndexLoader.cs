@@ -229,6 +229,10 @@ public sealed class IndexLoader(IFetcher fetcher, string? platform = null)
             {
                 mod.Version = asset.Tag.TrimStart('v', 'V');
             }
+            else if (mod.Kind != ItemKind.Mod && AssetVersion.Behind(asset.AssetName, mod.Version) is { } published)
+            {
+                mod.Version = published; // the release of the listed version is not out yet: offer (and record) what the download holds
+            }
         }
     }
 

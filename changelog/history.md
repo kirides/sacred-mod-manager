@@ -1,3 +1,8 @@
+## 2026-12-02 (d6527ac)
+
+- Fixed: A plugin or tool installed just after a new version was announced could be shown as up to date while the previous version was installed. Such installs now offer the update again.
+- Fixed: A new plugin version is only offered once its download is published.
+
 ## 2026-11-25 (41b7797)
 
 - New: Mods can recommend other mods. The install dialog offers them in a box that is off by default.
