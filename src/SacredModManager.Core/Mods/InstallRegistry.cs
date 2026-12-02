@@ -53,7 +53,9 @@ public sealed class InstallRegistry(string modsDir)
         {
             if (File.Exists(Path))
             {
-                return JsonSerializer.Deserialize(StripBom(File.ReadAllBytes(Path)), RegistryJsonContext.Default.InstallRegistryFile) ?? new InstallRegistryFile();
+                InstallRegistryFile file = JsonSerializer.Deserialize(StripBom(File.ReadAllBytes(Path)), RegistryJsonContext.Default.InstallRegistryFile) ?? new InstallRegistryFile();
+                RepairVersions(file);
+                return file;
             }
         }
         catch (JsonException)
@@ -63,6 +65,21 @@ public sealed class InstallRegistry(string modsDir)
         }
 
         return new InstallRegistryFile();
+    }
+
+    /// <summary>
+    /// Older versions recorded a plugin or tool with the version the index listed, even when the release of it was not out yet and the previous archive
+    /// was installed; the update was then never offered. The address it came from says which archive it was.
+    /// </summary>
+    private static void RepairVersions(InstallRegistryFile file)
+    {
+        foreach (TrackedMod mod in file.Mods.Values)
+        {
+            if (mod.ItemKind != ItemKind.Mod && AssetVersion.BehindInDownload(mod.PackageUrl, mod.Version) is { } installed)
+            {
+                mod.Version = installed;
+            }
+        }
     }
 
     private static ReadOnlySpan<byte> StripBom(byte[] bytes) => bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? bytes.AsSpan(3) : bytes;
