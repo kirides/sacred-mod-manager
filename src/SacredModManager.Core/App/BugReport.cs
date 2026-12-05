@@ -59,6 +59,7 @@ public sealed class BugReportInput
 public static partial class BugReport
 {
     private const int MaxListed = 20;
+    private const int MaxSavegames = 5;
 
     /// <summary>Programs of the game folder the player can pick (the manager itself and uninstallers are not listed), Sacred.exe first.</summary>
     public static List<string> ListExecutables(string gameFolder)
@@ -113,7 +114,7 @@ public static partial class BugReport
         AppendMods(sb, input);
         AppendSystem(sb, input.Machine ?? SystemInfo.Read());
         AppendSettings(sb, input.GameFolder);
-        AppendAttachments(sb, input.GameFolder);
+        AppendAttachments(sb, input);
         return sb.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
@@ -420,6 +421,92 @@ public static partial class BugReport
     [GeneratedRegex(@"Sacred[\w-]*-\d{8}-\d{6}\.dmp", RegexOptions.IgnoreCase)]
     private static partial Regex DumpName();
 
+    /// <summary>
+    /// The folder the game reads and writes its savegames in: <c>Save\</c> of the game folder, unless Sacred Gear is there and a switched-on mod
+    /// redirects it with <c>saves = folder</c> in its <c>overlay.txt</c> (ReBorn does). With several such mods Gear takes the first by folder name.
+    /// </summary>
+    public static string SaveFolder(string gameFolder, IReadOnlyList<InstalledMod> items)
+    {
+        if (File.Exists(Path.Combine(gameFolder, "SacredGear.dll")))
+        {
+            foreach (InstalledMod mod in items.Where(i => i.Kind == ItemKind.Mod && i.Enabled).OrderBy(i => i.Folder, StringComparer.OrdinalIgnoreCase))
+            {
+                if (SaveRule(mod.Directory) is { } redirected)
+                {
+                    return redirected;
+                }
+            }
+        }
+
+        // the game writes "SAVE\", the folder on disk is usually "Save": this matters where names are case sensitive
+        return Directory.Exists(gameFolder)
+            ? Directory.EnumerateDirectories(gameFolder).FirstOrDefault(d => string.Equals(Path.GetFileName(d), "save", StringComparison.OrdinalIgnoreCase)) ?? Path.Combine(gameFolder, "Save")
+            : Path.Combine(gameFolder, "Save");
+    }
+
+    /// <summary>The folder of a mod's <c>saves =</c> rule, read the way Sacred Gear reads it; null without one.</summary>
+    private static string? SaveRule(string modFolder)
+    {
+        string? folder = null;
+        try
+        {
+            string path = Path.Combine(modFolder, "overlay.txt");
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            foreach (string raw in File.ReadLines(path))
+            {
+                string line = raw.Split('#')[0];
+                int eq = line.IndexOf('=');
+                if (eq < 0 || !line[..eq].Trim().Equals("saves", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string value = line[(eq + 1)..].Trim();
+                // the target must be inside the mod's folder
+                if (value.Contains("..", StringComparison.Ordinal) || value.Length > 1 && value[1] == ':' || value.StartsWith('\\') || value.StartsWith('/'))
+                {
+                    continue;
+                }
+
+                folder = Path.Combine(modFolder, value.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return folder;
+    }
+
+    /// <summary>The newest savegames (<c>GAMEnn.PAK</c>) of the save folder in use, newest first, so today's come before older ones.</summary>
+    public static IReadOnlyList<string> Savegames(string gameFolder, IReadOnlyList<InstalledMod> items)
+    {
+        string folder = SaveFolder(gameFolder, items);
+        try
+        {
+            return !Directory.Exists(folder)
+                ? []
+                : new DirectoryInfo(folder).EnumerateFiles()
+                    .Where(f => SavegameName().IsMatch(f.Name))
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                    .Take(MaxSavegames)
+                    .Select(f => f.FullName)
+                    .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    [GeneratedRegex(@"^GAME\d+\.PAK$", RegexOptions.IgnoreCase)]
+    private static partial Regex SavegameName();
+
     /// <summary>The lines of a log; the game may be running and writing it.</summary>
     private static IEnumerable<string> ReadShared(string path)
     {
@@ -432,8 +519,8 @@ public static partial class BugReport
     }
 
     /// <summary>
-    /// Writes the report as a zip: <c>report.md</c>, <c>logs/</c> (complete, with paths, names, addresses and keys replaced) and <c>dumps/</c>
-    /// (the crash dumps as they are: memory cannot be filtered).
+    /// Writes the report as a zip: <c>report.md</c>, <c>logs/</c> (complete, with paths, names, addresses and keys replaced), <c>dumps/</c>
+    /// (the crash dumps as they are: memory cannot be filtered) and <c>saves/</c> (the newest savegames, as they are).
     /// </summary>
     public static string WriteZip(BugReportInput input, string zipPath)
     {
@@ -466,12 +553,12 @@ public static partial class BugReport
             }
         }
 
-        foreach (string dump in dumps)
+        foreach ((string folder, string path) in dumps.Select(d => ("dumps/", d)).Concat(Savegames(input.GameFolder, input.Items).Select(s => ("saves/", s))))
         {
             FileStream source;
             try
             {
-                source = new FileStream(dump, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -479,7 +566,7 @@ public static partial class BugReport
             }
 
             using (source)
-            using (Stream target = zip.CreateEntry("dumps/" + Path.GetFileName(dump)).Open())
+            using (Stream target = zip.CreateEntry(folder + Path.GetFileName(path)).Open())
             {
                 source.CopyTo(target);
             }
@@ -502,19 +589,28 @@ public static partial class BugReport
         return literals;
     }
 
-    private static void AppendAttachments(StringBuilder sb, string gameFolder)
+    private static void AppendAttachments(StringBuilder sb, BugReportInput input)
     {
-        (IReadOnlyList<string> logs, IReadOnlyList<string> dumps) = Attachments(gameFolder);
+        (IReadOnlyList<string> logs, IReadOnlyList<string> dumps) = Attachments(input.GameFolder);
+        IReadOnlyList<string> saves = Savegames(input.GameFolder, input.Items);
         sb.Append("## Attached files\n\nIn the zip next to this report:\n\n");
-        if (logs.Count + dumps.Count == 0)
+        if (logs.Count + dumps.Count + saves.Count == 0)
         {
-            sb.Append("_No logs or crash dumps were found._\n");
+            sb.Append("_No logs, crash dumps or savegames were found._\n");
             return;
         }
 
         foreach ((string folder, string path) in logs.Select(l => ("logs/", l)).Concat(dumps.Select(d => ("dumps/", d))))
         {
             sb.Append("- `").Append(folder).Append(Path.GetFileName(path)).Append("`\n");
+        }
+
+        // relative to the game folder: which folder it is tells whether a mod redirected the saves
+        string saveFolder = Path.GetRelativePath(input.GameFolder, SaveFolder(input.GameFolder, input.Items)).Replace('\\', '/');
+        foreach (string save in saves)
+        {
+            sb.Append("- `saves/").Append(Path.GetFileName(save)).Append("` (from `").Append(saveFolder).Append("`, saved ")
+                .Append(File.GetLastWriteTimeUtc(save).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(" UTC)\n");
         }
     }
 

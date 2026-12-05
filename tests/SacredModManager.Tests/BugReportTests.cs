@@ -27,6 +27,42 @@ public class BugReportTests
         """;
 
     [Fact]
+    public void ZipHasTheFiveNewestSavegamesOfTheFolderTheGameUses()
+    {
+        using var dir = new TempDir();
+        string game = dir.Combine("game"), vanilla = Path.Combine(game, "Save"), mod = Path.Combine(game, "mods", "reborn"), redirected = Path.Combine(mod, "save");
+        Directory.CreateDirectory(vanilla);
+        Directory.CreateDirectory(redirected);
+        File.WriteAllBytes(Path.Combine(game, "Sacred.exe"), [1]);
+        File.WriteAllText(Path.Combine(mod, "overlay.txt"), "# data\nsaves = save   # own saves\n");
+        File.WriteAllBytes(Path.Combine(vanilla, "GAME01.PAK"), [1]);
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        for (int i = 0; i < 7; i++)
+        {
+            string path = Path.Combine(redirected, "GAME0" + i + ".PAK");
+            File.WriteAllBytes(path, [2]);
+            File.SetLastWriteTimeUtc(path, start.AddDays(i));
+        }
+
+        File.WriteAllBytes(Path.Combine(redirected, "HERO01.PAK"), [3]);
+        InstalledMod[] on = [new InstalledMod { Folder = "reborn", Directory = mod, Enabled = true }];
+        InstalledMod[] off = [new InstalledMod { Folder = "reborn", Directory = mod, Enabled = false }];
+
+        // without Sacred Gear, or with the mod switched off, the game's own folder is used
+        Assert.Equal(vanilla, BugReport.SaveFolder(game, on));
+        File.WriteAllBytes(Path.Combine(game, "SacredGear.dll"), [0]);
+        Assert.Equal(vanilla, BugReport.SaveFolder(game, off));
+        Assert.Equal(redirected, BugReport.SaveFolder(game, on));
+
+        string zipPath = dir.Combine("report.zip");
+        string md = BugReport.WriteZip(new BugReportInput { GameFolder = game, Executable = "Sacred.exe", Mode = PlayMode.Singleplayer, ManagerVersion = "t", Items = on }, zipPath);
+        using ZipArchive zip = ZipFile.OpenRead(zipPath);
+        Assert.Equal(["saves/GAME02.PAK", "saves/GAME03.PAK", "saves/GAME04.PAK", "saves/GAME05.PAK", "saves/GAME06.PAK"],
+            zip.Entries.Select(e => e.FullName).Where(n => n.StartsWith("saves/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Contains("- `saves/GAME06.PAK` (from `mods/reborn/save`, saved 2026-01-07 00:00 UTC)", md);
+    }
+
+    [Fact]
     public void SettingsFilterKeepsHarmlessAndDropsPersonalData()
     {
         FilteredSettings f = SettingsPrivacy.Filter(Cfg);

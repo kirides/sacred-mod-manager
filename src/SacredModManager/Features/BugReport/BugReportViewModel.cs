@@ -6,7 +6,7 @@ using SacredModManager.Features.Shell;
 
 namespace SacredModManager.Features.BugReport;
 
-/// <summary>The "Report a bug" window: the player picks the program and the play mode, says what went wrong, and gets a zip (report, logs, crash dumps) or the report's text to post.</summary>
+/// <summary>The "Report a bug" window: the player picks the program and the play mode, says what went wrong, and gets a zip (report, logs, crash dumps, savegames) or the report's text to post.</summary>
 public sealed partial class BugReportViewModel(MainWindowViewModel app) : ObservableObject
 {
     private int _building;
@@ -164,6 +164,6 @@ public sealed partial class BugReportViewModel(MainWindowViewModel app) : Observ
 
         Preview = text;
         await app.CopyTextAsync(text, "Bug report copied. Paste it into GitHub or Discord.");
-        Message = "Copied to the clipboard. The logs and crash dumps are only in the saved zip.";
+        Message = "Copied to the clipboard. The logs, crash dumps and savegames are only in the saved zip.";
     }
 }

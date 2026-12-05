@@ -1,3 +1,7 @@
+## 2026-12-05 (18f8b20)
+
+- New: The bug report zip includes your 5 newest savegames, also from the save folder of a mod such as ReBorn. They are copied as they are and hold your character names.
+
 ## 2026-12-02 (d4a3c49)
 
 - Improved: The bug report is saved as a zip with the full Sacred-Bild and Sacred Gear logs, earlier runs included, and the crash dumps they name. The report text no longer contains the logs.

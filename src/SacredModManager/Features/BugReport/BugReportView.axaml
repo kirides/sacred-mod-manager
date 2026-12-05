@@ -9,7 +9,7 @@
           <StackPanel Spacing="14">
             <TextBlock Text="Report a bug" Classes="h1" FontSize="19" />
             <TextBlock Classes="secondary" TextWrapping="Wrap"
-                       Text="Makes a zip for GitHub or Discord with a report (your mods and their versions, the program you start, your game settings), the Sacred-Bild and Sacred Gear logs and the crash dumps they name. CD keys, names and network addresses are left out of the report and the logs. Crash dumps are copied as they are and can contain such data." />
+                       Text="Makes a zip for GitHub or Discord with a report (your mods and their versions, the program you start, your game settings), the Sacred-Bild and Sacred Gear logs, the crash dumps they name and your 5 newest savegames. CD keys, names and network addresses are left out of the report and the logs. Crash dumps and savegames are copied as they are and can contain such data, for example character names." />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
               <StackPanel Spacing="4">
                 <TextBlock Text="Program you start Sacred with" />
