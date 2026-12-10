@@ -247,6 +247,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
         OnPropertyChanged(nameof(MainButtonCorners));
     }
 
+    /// <summary>Raised after the game was started; the window minimizes itself so it does not cover the game's own windows.</summary>
+    public event Action? GameStarted;
+
     [RelayCommand]
     private void LaunchGame() => StartLauncher(CurrentLauncher);
 
@@ -265,6 +268,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IModActions,
             SaveSettings();
             RefreshLaunchers();
             PollGame();
+            GameStarted?.Invoke();
         }
         else
         {

@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window
         base.OnDataContextChanged(e);
         if (DataContext is MainWindowViewModel vm)
         {
+            vm.GameStarted += () => WindowState = WindowState.Minimized;
             vm.PickFolder = PickFolderAsync;
             vm.PickArchive = PickArchiveAsync;
             vm.PickSaveFile = PickSaveFileAsync;
