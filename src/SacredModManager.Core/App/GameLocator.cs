@@ -1,10 +1,11 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace SacredModManager.Core.App;
 
 /// <summary>Finding and checking the Sacred Gold folder.</summary>
-public static class GameLocator
+public static partial class GameLocator
 {
     public const string DefaultFolder = @"B:\Spiele\GOG Games\sacred gold GOG";
 
@@ -142,6 +143,7 @@ public static class GameLocator
         try
         {
             string exe = Path.Combine(folder, exeName);
+            AllowForeground();
             using Process? p = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = folder, UseShellExecute = true, Arguments = arguments ?? string.Empty });
             return p is not null;
         }
@@ -151,4 +153,31 @@ public static class GameLocator
             return false;
         }
     }
+
+    /// <summary>
+    /// Lets the game take the foreground: Windows otherwise may leave a freshly started program's windows (Bild's setup dialog, the game window)
+    /// behind the manager. Best effort, a no-op elsewhere.
+    /// </summary>
+    private static void AllowForeground()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            _ = AllowSetForegroundWindow(AsfwAny);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // not available: start the game anyway
+        }
+    }
+
+    private const int AsfwAny = -1;
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllowSetForegroundWindow(int processId);
 }
