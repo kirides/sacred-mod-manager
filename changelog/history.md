@@ -1,3 +1,7 @@
+## 2026-12-11 (cb81cc6)
+
+- Fixed: Sacred started from the manager may take the foreground, so its Sacred-Bild setup dialog and game window no longer open behind the manager.
+
 ## 2026-12-05 (8cbc48f)
 
 - New: The bug report zip includes your 5 newest savegames, also from the save folder of a mod such as ReBorn. They are copied as they are and hold your character names.
